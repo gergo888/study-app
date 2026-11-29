@@ -133,6 +133,36 @@ class NoteDoc:
     body: str = ""
 
 
+# resources.md: curated articles and videos about the chapter, in four fixed sections.
+# id -> (heading, language, kind)
+RESOURCE_SECTIONS: dict[str, tuple[str, str, str]] = {
+    "en-articles": ("English articles", "en", "article"),
+    "en-videos": ("English videos", "en", "video"),
+    "hu-articles": ("Hungarian articles", "hu", "article"),
+    "hu-videos": ("Hungarian videos", "hu", "video"),
+}
+RESOURCES_MAX_PER_SECTION = 10
+RESOURCES_MIN_SCORE = 7  # only good results (score 7–10 of 10) may be listed
+
+
+@dataclass
+class Resource:
+    title: str
+    url: str
+    source: str = ""  # site, publisher or YouTube channel
+    score: int = 0  # quality 1–10, see the find-articles skill
+    summary: str = ""  # why it is worth reading/watching, in the resource's language
+    published: str = ""  # YYYY, YYYY-MM or YYYY-MM-DD (optional)
+    duration: str = ""  # videos: M:SS or H:MM:SS (optional)
+    line: int = field(default=0, compare=False)
+
+
+@dataclass
+class ResourceDoc:
+    meta: dict = field(default_factory=dict)
+    sections: dict[str, list[Resource]] = field(default_factory=lambda: {k: [] for k in RESOURCE_SECTIONS})
+
+
 def _hash(*parts: str) -> str:
     return hashlib.sha256("\x1f".join(parts).encode("utf-8")).hexdigest()[:16]
 

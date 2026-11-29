@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 
 import { ErrorAlert, Loader } from "@/components/common/ui";
 import { MaterialNotes } from "@/components/notes/MaterialNotes";
+import { ArticlesTab } from "@/components/resources/ArticlesTab";
 import { PdfTab } from "@/components/plan/PdfTab";
 import { StudyPlan } from "@/components/plan/StudyPlan";
 import { useMaterial } from "@/lib/queries";
@@ -12,6 +13,7 @@ import { useMaterial } from "@/lib/queries";
 const TABS = [
   { id: "plan", label: "Study plan", icon: "bi-calendar-week" },
   { id: "pdf", label: "PDF & chapters", icon: "bi-file-earmark-pdf" },
+  { id: "articles", label: "Articles", icon: "bi-newspaper" },
   { id: "notes", label: "Notes", icon: "bi-journal-text" },
 ] as const;
 
@@ -57,6 +59,7 @@ export default function MaterialPage() {
       </ul>
       {tab === "plan" && <StudyPlan material={data} />}
       {tab === "pdf" && <PdfTab material={data} />}
+      {tab === "articles" && <ArticlesTab material={data} />}
       {tab === "notes" && <MaterialNotes slug={slug} />}
     </>
   );

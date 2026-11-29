@@ -1,8 +1,8 @@
-# StudyDesk — Features
+# StudyApp — Features
 
 **English** · [Magyar](FEATURES.hu.md)
 
-StudyDesk turns a textbook PDF into a study course. You import the PDF, the app splits it into
+StudyApp turns a textbook PDF (or EPUB) into a study course. You import the PDF, the app splits it into
 chapters, and each chapter gets a bilingual (English + Hungarian) summary, flashcards and a quiz. You
 learn a chapter step by step, practise it, and spaced repetition brings the cards back right before you
 would forget them. XP, levels and a daily streak track your progress.
@@ -16,7 +16,7 @@ This guide describes what you can do in the app. For how it is built, see
 2. [Signing in and finding your way around](#2-signing-in-and-finding-your-way-around)
 3. [Dashboard](#3-dashboard)
 4. [Study materials and PDF import](#4-study-materials-and-pdf-import)
-5. [Study plan](#5-study-plan)
+5. [Study plan](#5-study-plan) · [Calendar](#5a-calendar) · [Articles](#5b-articles)
 6. [The chapter workspace](#6-the-chapter-workspace)
 7. [The summary: Read, Memorize, Select & practice, Edit](#7-the-summary-read-memorize-select--practice-edit)
 8. [Flashcards and quiz](#8-flashcards-and-quiz)
@@ -54,7 +54,7 @@ flowchart LR
 
 ## 2. Signing in and finding your way around
 
-**Sign-in.** StudyDesk is a single-user app protected by one password (no username). Use the account
+**Sign-in.** StudyApp is a single-user app protected by one password (no username). Use the account
 menu (person icon, top right) to **Log out**. The password is set on the server with
 `manage.py set_password`. Changing it logs you out in every browser.
 
@@ -99,18 +99,22 @@ percentage of chapters learned.
 **New material:** enter a title and an optional description, then click **Create**. You are taken
 straight to the PDF tab.
 
-Each material has three tabs: **Study plan**, **PDF & chapters**, **Notes**. The **Continue with …**
+Each material has four tabs: **Study plan**, **PDF & chapters**, **Articles**, **Notes**. The **Continue with …**
 button jumps to the next chapter you haven't learned yet.
 
 ### PDF & chapters tab
 
-- **Import / Replace PDF:** upload a PDF (a progress bar shows the upload, then the outline is read).
+- **Import / Replace PDF or EPUB:** upload a PDF or an EPUB book (a progress bar shows the upload, then
+  the outline is read). An EPUB is converted once into A4 PDF pages, with its table of contents kept, so
+  from then on it works exactly like a PDF: reading, page counts, the study plan and figures.
   **Open** shows the whole PDF in a new tab.
 - **Chapters from the outline:** a PDF's table of contents has levels (for example *Lesson* →
   *Topic*). The table shows, for each level, how many chapters it would give, their average page count
   and a few examples. The recommended level is marked **suggested**, and the current one **in use**.
   Click **Use** to rebuild the chapters from another level. Progress is kept for chapters whose key
   stays the same.
+- **Rebuild** (next to the level **in use**) rebuilds the chapters from the same level and brings
+  back every deleted chapter; the number of deleted chapters is shown next to it.
 
 Each chapter gets a key (e.g. `1A`), a title, a page range and its group (e.g. its lesson).
 
@@ -123,23 +127,79 @@ The **Study plan** tab shows the whole course and when to do each chapter.
 - **Learned:** learned chapters out of all chapters.
 - **Schedule:** **On track**, or how many chapters you are **behind** (chapters planned for an earlier
   day that aren't learned yet; today's chapter doesn't count as late).
-- **Target:** your exam/target date, the page count and the chapter count.
+- **Next lesson:** the date, time and title of this material's next scheduled lesson.
 
-**Generate / Reschedule the plan:**
-
-| Field | Meaning |
-|---|---|
-| **Start** | First study day. |
-| **Exam / target date** | Optional. The remaining chapters are spread evenly up to this date. |
-| **Study days** | The weekdays you study on (Mon–Sun). |
-
-Chapters you haven't learned yet are spread over your study days **weighted by page count**, so a
-40-page chapter gets more time than a 5-page one. Without a target date the pace is about **25 pages
-per study day**. Learned chapters keep their dates. Fell behind? Just click **Regenerate**.
+Below them a note links to the **Calendar**, where all materials are scheduled together (see
+[Calendar](#5a-calendar)); it warns when chapters of this material aren't scheduled yet.
 
 **Chapter list:** grouped by lesson (with "learned / total" per lesson). Each row shows a status icon,
 the chapter key and title, the pages, **summary ready** when its content exists, and the planned date
-(red if it has passed and the chapter isn't learned yet). Click a row to open the chapter.
+and time (red if it has passed and the chapter isn't learned yet). Click a row to open the chapter.
+
+## 5a. Calendar
+
+**Calendar** (sidebar) shows your scheduled lessons across **all study materials**.
+
+- **Views:** **Day**, **Week** (default), **Month** and **Year**. **‹ Today ›** moves between days,
+  weeks, months or years. Click a day header or date to open that day; in the year view the shading
+  shows how many lessons a day has, and a month name opens that month.
+- **Lessons:** each one is a block with its time, chapter title and material, colored per material
+  (legend above the calendar). Click it to open the chapter. Learned lessons are faded with a ✓; lessons
+  whose time has passed without being learned are marked **missed**. Your study hours are shaded green
+  in the day and week views, and a red line shows the current time.
+- **How lessons are scheduled:** **one chapter = one lesson = one hour**. The scheduler fills your study
+  hours from now on; each material's chapters always stay in book order. Learned chapters keep their
+  past slot as history.
+- **Schedule dialog:** opens **by itself right after you import a new material's PDF/EPUB**, and again
+  from **Reschedule** (calendar toolbar, and the Study plan tab of a material) or **Schedule…** (the
+  warning shown when lessons aren't scheduled). It has:
+  - **Study hours** — a summary line; **Change** opens the per-weekday on/off and from–to times
+    (default **every day 17:00–20:00**, i.e. 3 lessons a day) with lessons per day and per week.
+  - **How should the materials share the hours?**
+    - **Alternate** — take turns slot by slot, so all materials move forward in parallel (default).
+    - **One after another** — finish one material, then start the next.
+    - **Earliest target first** — give a material an exam/target date; materials with a date go first,
+      the nearest date first, and the others take turns after them.
+    - **Finish together** — slots are shared in proportion to the remaining lessons, so every material
+      ends at about the same date (a small material starts later).
+  - **The materials** in their order — **↑ / ↓** set the turn order (who goes first), with a target date
+    field for *Earliest target first*. A live preview shows when each material would be finished, in
+    red when that misses its target date; the footer shows the number of lessons and the last date.
+  - **Keep the lessons that are already scheduled; only schedule the new ones** — shown when some
+    lessons have a slot and others don't (e.g. after importing a material): the new lessons go into the
+    free slots after the scheduled ones and nothing else moves.
+  - **Schedule / Reschedule** saves the choices and plans every lesson you haven't learned yet from now
+    on (or only the new ones with *Keep*). Lessons you placed by hand stay where they are; the others
+    are planned around them.
+- **Move or swap a lesson by hand:**
+  - **Drag** a lesson in the day/week view to a new time (snaps to 30 minutes, a dashed box previews
+    it), or in the month view to another day (same time). Drop it **onto another lesson** to swap the two.
+  - Or **click** a lesson: the dialog lets you pick a new date and time (any time, also outside your
+    study hours; another lesson's exact start time swaps them) or choose a lesson to **swap with**.
+  - The chapter page's "planned …" link opens the same dialog — also for a chapter that isn't scheduled
+    yet ("schedule…").
+  - Moved or swapped lessons get a 📌 **placed by hand** mark and are kept by Regenerate.
+    **Let the scheduler place it** in the dialog removes the mark.
+  - Learned lessons and lessons whose time is over can't be moved; a move that would overlap another
+    lesson is refused.
+
+## 5b. Articles
+
+The **Articles** tab of a material lists good **articles and videos from the internet** for each
+chapter (topic). Pick the chapter on the left (on a phone: the dropdown); the number shows how many
+links it has, "–" means nobody searched yet. The default is the next chapter you haven't learned.
+
+Each chapter has four sections — **English articles**, **English videos**, **Hungarian articles**,
+**Hungarian videos** — with up to 10 links each, best first. Every link shows its quality score
+(7–10 out of 10), the site or channel, the date or video length when known, a YouTube thumbnail for
+videos, and a short summary of why it is worth reading or watching (in Hungarian for the Hungarian
+sections). Links open in a new tab. A section with no good result says so — it is never filled with
+weak links.
+
+The links are found by Claude Code: run `/find-articles <material> <chapter>` (the tab shows the exact
+command). It searches the web, opens and checks every candidate, rates it for relevance, accuracy,
+depth and source quality, and keeps only those rated 7 or higher (see
+[section 15](#15-generating-content-with-claude-code)). Run it again any time to refresh the list.
 
 ## 6. The chapter workspace
 
@@ -150,6 +210,10 @@ of bullet points, flashcards and quiz questions, and the planned date.
 
 - **Progress** menu: set the status by hand: *Not started*, *In progress*, *Mark as read*, *Mark as
   learned*. (It also changes automatically, see [section 11](#11-progress-learned-chapters-xp-levels-streak).)
+- **⋯** menu → **Delete chapter** (after a confirmation): removes a chapter you don't want to study,
+  e.g. an appendix. Its status and planned date are lost; its summary, flashcards, quiz and their review
+  history are kept (its cards just leave Review) and come back when you click **Rebuild** on the
+  *PDF & chapters* tab.
 - **‹ ›** buttons: previous / next chapter.
 
 **Steps:** **Read · Summary · Flashcards · Quiz · Notes**. A step gets a ✓ when it is done.
@@ -364,6 +428,9 @@ you edit the point, its cards become **outdated** (yellow badges and a banner on
   Markdown body. Switch between **Write** and **Preview**, then **Save** or **Delete**.
 - **Chapter notes** (*Notes* step of a chapter): one free-form Markdown note per chapter, with the same
   write/preview editor.
+- **Help** (next to Write / Preview) opens a short Markdown cheat sheet: headings, bold/italic, inline
+  code, lists, checklists, links, quotes, code blocks, tables and lines — each shown as you type it and
+  as it will look.
 
 Notes are stored as Markdown files next to the learning content.
 
@@ -381,12 +448,17 @@ Claude Code, in this repository:
 ```
 /generate-chapter comptia-a-plus 1B            # new chapter
 /generate-chapter --refresh comptia-a-plus 1A  # update flashcards/quiz after editing the summary
+/find-articles rhca c02                        # good articles and videos for the Articles tab
 ```
 
 Claude Code reads the chapter's text and figures from the PDF, writes the bilingual summary,
 flashcards (at least one per bullet point) and quiz questions (at least one per bullet point), and
 validates them. The new content appears in the app immediately, with no import step. Empty chapters
 show the exact command to run. You can also write `summary.md` by hand from the app.
+
+`/find-articles` searches the web (Claude Code's built-in web search; no extra setup), opens and
+checks every candidate, rates it 1–10 and writes only the good ones (7+) into `resources.md` for the
+[Articles](#5b-articles) tab.
 
 ## 16. Keyboard shortcuts
 
@@ -407,8 +479,8 @@ There is no database. Everything is ordinary files you can read, back up, or put
 | Folder | Contents |
 |---|---|
 | `content/` | Learning content and notes (Markdown) |
-| `data/` | Progress, review schedule, XP, study plan (CSV) |
-| `media/` | Uploaded PDFs |
+| `data/` | Progress, review schedule, XP, lesson schedule and study hours (CSV) |
+| `media/` | Uploaded PDFs (EPUBs are stored converted to PDF) |
 | `backend/.env` | Settings and the hashed password |
 
 Copy these four to back up the app or move it to another computer or server.

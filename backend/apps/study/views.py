@@ -1,3 +1,5 @@
+import dataclasses
+from datetime import date
 
 from django.http import Http404
 from rest_framework import serializers
@@ -131,32 +133,147 @@ class AnswerView(APIView):
         return Response(result)
 
 
-class PlanSerializer(serializers.Serializer):
-    start_date = serializers.DateField(required=False)
-    target_date = serializers.DateField(required=False, allow_null=True)
-    weekdays = serializers.ListField(child=serializers.IntegerField(min_value=0, max_value=6), required=False)
-
-
 class PlanView(APIView):
+    """Schedule status of one material (the schedule itself is global, see ScheduleView)."""
+
     def get(self, request, slug):
         material_services.get_material(slug)
         return Response(plan_service.plan_status(slug))
 
-    def post(self, request, slug):
-        material_services.get_material(slug)
-        ser = PlanSerializer(data=request.data)
-        ser.is_valid(raise_exception=True)
-        v = ser.validated_data
+
+def _schedule_summary() -> dict:
+    return {
+        "hours": [dataclasses.asdict(h) for h in plan_service.get_hours()],
+        "lesson_minutes": plan_service.LESSON_MINUTES,
+        "unscheduled": plan_service.unscheduled_count(),
+        "today": plan_service.today().isoformat(),
+        "now": plan_service.now().strftime("%Y-%m-%dT%H:%M"),
+    }
+
+
+class ScheduleView(APIView):
+    """GET ?start=YYYY-MM-DD&end=YYYY-MM-DD → sessions in that range (inclusive) + study hours."""
+
+    def get(self, request):
         try:
-            plan_service.generate(
-                slug,
-                v.get("start_date") or plan_service.today(),
-                v.get("target_date"),
-                set(v.get("weekdays") or range(7)),
-            )
+            start = date.fromisoformat(request.query_params.get("start", ""))
+            end = date.fromisoformat(request.query_params.get("end", ""))
+        except ValueError:
+            return Response({"detail": "start and end must be dates (YYYY-MM-DD)"}, status=400)
+        if end < start or (end - start).days > 400:
+            return Response({"detail": "end must be after start, at most 400 days later"}, status=400)
+        return Response({**_schedule_summary(), "sessions": plan_service.sessions(start, end)})
+
+
+class ScheduleRegenerateView(APIView):
+    """POST {keep_scheduled?} → reschedule with the saved settings (keep_scheduled: only add new lessons)."""
+
+    def post(self, request):
+        try:
+            result = plan_service.regenerate(keep_scheduled=bool(request.data.get("keep_scheduled", False)))
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=400)
-        return Response(plan_service.plan_status(slug))
+        return Response({**_schedule_summary(), **result})
+
+
+class ScheduleSettingsView(APIView):
+    """The Schedule dialog: study hours, sharing rule, material order and target dates.
+
+    GET → the saved settings; PUT {hours?, sharing?, order?, targets?, keep_scheduled?} saves them
+    and regenerates the schedule.
+    """
+
+    def get(self, request):
+        return Response({**_schedule_summary(), **plan_service.settings_summary()})
+
+    def put(self, request):
+        try:
+            result = plan_service.save_settings(request.data)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        return Response({**_schedule_summary(), **plan_service.settings_summary(), **result})
+
+
+class SchedulePreviewView(APIView):
+    """POST the dialog's unsaved settings → per material, when its lessons would be scheduled. Writes nothing."""
+
+    def post(self, request):
+        try:
+            return Response(plan_service.preview(request.data))
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=400)
+
+
+class MoveSerializer(serializers.Serializer):
+    date = serializers.DateField()
+    start = serializers.RegexField(plan_service.TIME_RE)
+
+
+class SessionView(APIView):
+    """One lesson's slot: PUT {date, start} places it by hand; PATCH {pinned: false} releases it."""
+
+    def put(self, request, slug, key):
+        ser = MoveSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        try:
+            plan_service.move(slug, key, ser.validated_data["date"], ser.validated_data["start"])
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        return Response(_schedule_summary())
+
+    def patch(self, request, slug, key):
+        if request.data.get("pinned") is not False:
+            return Response({"detail": "only {\"pinned\": false} is supported"}, status=400)
+        try:
+            plan_service.unpin(slug, key)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        return Response(_schedule_summary())
+
+
+class LessonRefSerializer(serializers.Serializer):
+    material = serializers.CharField()
+    chapter = serializers.CharField()
+
+
+class SwapSerializer(serializers.Serializer):
+    a = LessonRefSerializer()
+    b = LessonRefSerializer()
+
+
+class SwapView(APIView):
+    def post(self, request):
+        ser = SwapSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        a, b = ser.validated_data["a"], ser.validated_data["b"]
+        try:
+            plan_service.swap((a["material"], a["chapter"]), (b["material"], b["chapter"]))
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        return Response(_schedule_summary())
+
+
+class StudyHourSerializer(serializers.Serializer):
+    weekday = serializers.IntegerField(min_value=0, max_value=6)
+    enabled = serializers.BooleanField()
+    start = serializers.RegexField(plan_service.TIME_RE)
+    end = serializers.RegexField(plan_service.TIME_RE)
+
+
+class StudyHoursView(APIView):
+    def get(self, request):
+        return Response(_schedule_summary())
+
+    def put(self, request):
+        """Save the study hours and regenerate the schedule with them."""
+        ser = StudyHourSerializer(data=request.data.get("hours"), many=True)
+        ser.is_valid(raise_exception=True)
+        try:
+            plan_service.set_hours(ser.validated_data)
+            result = plan_service.regenerate()
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        return Response({**_schedule_summary(), **result})
 
 
 class DashboardView(APIView):
@@ -176,6 +293,7 @@ class DashboardView(APIView):
                         "title": c.title,
                         "status": c.status,
                         "scheduled_date": st["items"].get(c.key),
+                        "scheduled_time": st["times"].get(c.key),
                         "behind": st["behind"],
                         "learned": st["learned"],
                         "total": st["total"],

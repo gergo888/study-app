@@ -1,4 +1,4 @@
-# StudyDesk — notes for Claude Code
+# StudyApp — notes for Claude Code
 
 Single-user study app: `backend/` (Django + DRF, no database) and `frontend/` (Next.js 16).
 Learning content is Markdown in `content/`, state is CSV in `data/`, PDFs are in `media/`.
@@ -10,6 +10,9 @@ Use the `generate-chapter` skill (`/generate-chapter <slug> <key>`, `--refresh` 
 The Markdown syntax is strict — `docs/CONTENT_FORMAT.md`. Always finish with
 `backend/.venv/bin/python manage.py check_content <slug> <key>` printing `OK`.
 Never rename existing `{#ids}`: progress and spaced-repetition history are attached to them.
+
+Articles and videos for a chapter (the material's Articles tab) come from the `find-articles` skill
+(`/find-articles <slug> <key>`), which writes `resources.md`; finish with `check_resources <slug> <key>` → `OK`.
 
 ## Rules
 

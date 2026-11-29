@@ -1,79 +1,36 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { ErrorAlert, fmtDate, statusIcon, StatusBadge } from "@/components/common/ui";
-import { api } from "@/lib/api";
-import { qk } from "@/lib/queries";
+import { isoDate } from "@/components/calendar/dates";
+import { ScheduleModal } from "@/components/calendar/ScheduleModal";
+import { fmtDate, statusIcon, StatusBadge } from "@/components/common/ui";
 import type { Chapter, MaterialDetail } from "@/lib/types";
 
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-function PlanForm({ material }: { material: MaterialDetail }) {
-  const qc = useQueryClient();
-  const today = new Date().toISOString().slice(0, 10);
-  const [start, setStart] = useState(material.plan.start && material.plan.start > today ? material.plan.start : today);
-  const [target, setTarget] = useState(material.plan.target ?? "");
-  const [weekdays, setWeekdays] = useState<number[]>(material.plan.weekdays.length ? material.plan.weekdays : [0, 1, 2, 3, 4, 5, 6]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const generate = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await api(`/materials/${material.slug}/plan/`, { body: { start_date: start, target_date: target || null, weekdays } });
-      await qc.invalidateQueries({ queryKey: qk.material(material.slug) });
-      await qc.invalidateQueries({ queryKey: qk.dashboard });
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
-  };
+function ScheduleNote({ material }: { material: MaterialDetail }) {
+  const ps = material.plan_status;
+  const [show, setShow] = useState(false);
+  if (!ps.total) return null; // no chapters yet: nothing to schedule
   return (
-    <div className="card mb-3">
-      <div className="card-header">
-        <h2 className="h6 mb-0">{material.plan_status.has_plan ? "Reschedule the plan" : "Generate a study plan"}</h2>
-        <small className="text-secondary">Chapters that are not learned yet are spread over your study days, weighted by page count.</small>
+    <div className={`alert ${ps.unscheduled ? "alert-warning" : "alert-light border"} small d-flex flex-wrap align-items-center gap-2 mb-3`}>
+      <i className="bi bi-calendar3" />
+      <span className="min-w-0" style={{ flex: "1 1 18rem" }}>
+        {ps.unscheduled
+          ? `${ps.unscheduled} chapter${ps.unscheduled === 1 ? " is" : "s are"} not scheduled yet.`
+          : "Lessons are scheduled together with your other study materials, one per hour in your study hours."}
+      </span>
+      <div className="d-flex flex-wrap gap-2 ms-auto">
+        <button className={`btn btn-sm ${ps.unscheduled ? "btn-warning" : "btn-light"}`} onClick={() => setShow(true)}>
+          <i className="bi bi-calendar-check me-1" />
+          {ps.unscheduled ? "Schedule lessons" : "Reschedule"}
+        </button>
+        <Link href="/calendar" className="btn btn-sm btn-light">
+          <i className="bi bi-calendar-week me-1" />
+          Open calendar
+        </Link>
       </div>
-      <div className="card-body">
-        <ErrorAlert error={error} />
-        <div className="row g-3 align-items-end">
-          <div className="col-sm-6 col-lg-3">
-            <label className="form-label small fw-semibold">Start</label>
-            <input type="date" className="form-control" value={start} onChange={(e) => setStart(e.target.value)} />
-          </div>
-          <div className="col-sm-6 col-lg-3">
-            <label className="form-label small fw-semibold">Exam / target date (optional)</label>
-            <input type="date" className="form-control" value={target} min={start} onChange={(e) => setTarget(e.target.value)} />
-          </div>
-          <div className="col-lg-4">
-            <label className="form-label small fw-semibold d-block">Study days</label>
-            <div className="d-flex gap-1">
-              {DAYS.map((d, i) => (
-                <button
-                  key={d}
-                  type="button"
-                  className="opt"
-                  aria-pressed={weekdays.includes(i)}
-                  onClick={() => setWeekdays((w) => (w.includes(i) ? w.filter((x) => x !== i) : [...w, i].sort()))}
-                >
-                  {d}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="col-lg-2">
-            <button className="btn btn-primary w-100" onClick={generate} disabled={busy || !weekdays.length}>
-              <i className="bi bi-calendar-check me-1" />
-              {material.plan_status.has_plan ? "Regenerate" : "Generate"}
-            </button>
-          </div>
-        </div>
-        {!target && <div className="small text-secondary mt-2">Without a target date the default pace is about 25 pages per study day.</div>}
-      </div>
+      <ScheduleModal show={show} onHide={() => setShow(false)} focus={material.slug} />
     </div>
   );
 }
@@ -89,7 +46,10 @@ export function StudyPlan({ material }: { material: MaterialDetail }) {
     return out;
   }, [material.chapters]);
   const ps = material.plan_status;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = isoDate(new Date());
+  const nextLesson = material.chapters
+    .filter((c) => c.status !== "learned" && c.scheduled_date && c.scheduled_date >= today)
+    .sort((a, b) => `${a.scheduled_date}${a.scheduled_time}`.localeCompare(`${b.scheduled_date}${b.scheduled_time}`))[0];
 
   return (
     <>
@@ -131,18 +91,27 @@ export function StudyPlan({ material }: { material: MaterialDetail }) {
             <div className="card-body kpi">
               <div className="kpi-top">
                 <span className="kpi-icon">
-                  <i className="bi bi-flag" />
+                  <i className="bi bi-calendar-event" />
                 </span>
-                Target
+                Next lesson
               </div>
-              <div className="kpi-value">{material.plan.target ? fmtDate(material.plan.target, { year: "numeric", month: "short", day: "numeric" }) : "—"}</div>
-              <div className="kpi-sub">{material.page_count} pages · {material.chapters_total} chapters</div>
+              <div className="kpi-value">
+                {nextLesson ? (
+                  <>
+                    {fmtDate(nextLesson.scheduled_date, { weekday: "short", month: "short", day: "numeric" })}{" "}
+                    <span className="fs-6 text-secondary fw-normal">{nextLesson.scheduled_time}</span>
+                  </>
+                ) : (
+                  "—"
+                )}
+              </div>
+              <div className="kpi-sub text-truncate">{nextLesson ? nextLesson.title : `${material.page_count} pages · ${material.chapters_total} chapters`}</div>
             </div>
           </div>
         </div>
       </div>
 
-      <PlanForm material={material} />
+      <ScheduleNote material={material} />
 
       <div className="card overflow-hidden">
         {groups.map((g) => {
@@ -173,9 +142,9 @@ export function StudyPlan({ material }: { material: MaterialDetail }) {
                       </span>
                     </span>
                     {c.scheduled_date && (
-                      <span className={`small ${overdue ? "text-danger fw-semibold" : "text-secondary"}`} title="Planned date">
+                      <span className={`small text-nowrap ${overdue ? "text-danger fw-semibold" : "text-secondary"}`} title="Planned lesson">
                         <i className="bi bi-calendar3 me-1" />
-                        {fmtDate(c.scheduled_date)}
+                        {fmtDate(c.scheduled_date)} {c.scheduled_time}
                       </span>
                     )}
                     <span className="d-none d-md-inline">

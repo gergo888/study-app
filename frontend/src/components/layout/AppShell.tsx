@@ -20,7 +20,7 @@ function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }
         <span className="brand-mark">
           <i className="bi bi-mortarboard-fill" />
         </span>
-        <span>StudyDesk</span>
+        <span>StudyApp</span>
       </Link>
       <nav className="sidebar-scroll">
         <div className="nav-heading">MAIN</div>
@@ -32,6 +32,10 @@ function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }
           <i className="bi bi-arrow-repeat" />
           <span>Review</span>
           {!!dash?.due.total && <span className="count">{dash.due.total}</span>}
+        </Link>
+        <Link className={`side-link ${isActive("/calendar") ? "active" : ""}`} href="/calendar" onClick={onNavigate}>
+          <i className="bi bi-calendar3" />
+          <span>Calendar</span>
         </Link>
         <div className="nav-heading">LIBRARY</div>
         <Link className={`side-link ${pathname === "/materials" ? "active" : ""}`} href="/materials" onClick={onNavigate}>

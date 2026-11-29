@@ -11,6 +11,7 @@ from pathlib import Path
 from django.conf import settings
 from django.http import Http404
 
+from apps.content import sync
 from apps.core import tables
 from apps.core.csvstore import data_lock, utcnow
 from apps.core.files import check_key, check_slug
@@ -88,18 +89,50 @@ def delete_material(slug: str) -> None:
         shutil.rmtree(material_media_dir(slug), ignore_errors=True)
 
 
+def delete_chapter(slug: str, key: str) -> None:
+    """Remove one chapter; ``build_chapters`` at the same level brings it back.
+
+    Its points and cards are archived, not dropped, so a rebuilt chapter gets its spaced-repetition
+    history back on the next reindex. Status, read/learned dates and plan date are lost. Markdown in
+    content/ stays on disk, like for ``delete_material``.
+    """
+    def keep(r) -> bool:
+        return not (r.material == slug and r.chapter == key)
+
+    def archive(rows):
+        return [r if keep(r) or r.archived else dataclasses.replace(r, archived=True) for r in rows]
+
+    with data_lock():
+        get_chapter(slug, key)
+        tables.chapters.update(lambda rows: [r for r in rows if not (r.material == slug and r.key == key)])
+        tables.plan.update(lambda rows: [r for r in rows if keep(r)])
+        # Dropping the index rows makes the next ensure_indexed() of a rebuilt chapter reindex it.
+        tables.doc_index.update(lambda rows: [r for r in rows if keep(r)])
+        tables.points.update(archive)
+        tables.cards.update(archive)
+
+
 def attach_pdf(slug: str, source: Path, original_name: str, *, move: bool = False, level: int | None = None) -> tables.MaterialRow:
-    """Store the PDF under media/<slug>/ and (re)build chapters from its outline."""
-    material = get_material(slug)
+    """Store the PDF (or an EPUB, converted to PDF) under media/<slug>/ and (re)build chapters from its outline."""
+    get_material(slug)
+    kind = pdf.detect_format(source)
+    if kind is None:
+        raise ValueError("The file is not a PDF or EPUB.")
     media_dir = material_media_dir(slug)
     media_dir.mkdir(parents=True, exist_ok=True)
     target = media_dir / "source.pdf"
-    tmp = media_dir / ".source.pdf.tmp"
+    tmp = media_dir / f".source.{kind}.tmp"
     if move:
         shutil.move(str(source), tmp)
     else:
         shutil.copyfile(source, tmp)
-    tmp.replace(target)
+    if kind == "epub":
+        try:
+            pdf.epub_to_pdf(tmp, target)
+        finally:
+            tmp.unlink(missing_ok=True)
+    else:
+        tmp.replace(target)
     # Old slices/caches belong to the previous file.
     shutil.rmtree(media_dir / "slices", ignore_errors=True)
     (media_dir / "decorative_xrefs.json").unlink(missing_ok=True)
@@ -154,6 +187,11 @@ def build_chapters(slug: str, level: int) -> list[tables.ChapterRow]:
         update_material(slug, chapter_level=level)
         keys = {r.key for r in new_rows}
         tables.plan.update(lambda rows: [r for r in rows if r.material != slug or r.chapter in keys])
+        # Chapters that come back (deleted earlier, or Markdown left from a previous import): un-archive
+        # their points/cards with their review history right away, not only when the chapter is opened.
+        for r in new_rows:
+            if r.key not in old:
+                sync.ensure_indexed(slug, r.key)
     return new_rows
 
 

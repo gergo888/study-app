@@ -1,6 +1,6 @@
 # Architecture
 
-StudyDesk is a single-user learning app. You import a PDF textbook, study it chapter by chapter, and
+StudyApp is a single-user learning app. You import a PDF textbook, study it chapter by chapter, and
 practise with bilingual (English + Hungarian) summaries, flashcards and quizzes that use spaced
 repetition and earn XP.
 
@@ -8,7 +8,7 @@ It has **no database and no AI integration of its own**:
 
 * **Learning content** (summaries, flashcards, quizzes, notes) consists of **Markdown files** in
   `content/`. Claude Code writes them; the app reads them and lets you edit them.
-* **State** (chapters, progress, spaced-repetition schedule, XP, study plan) is kept in **CSV files** in
+* **State** (chapters, progress, spaced-repetition schedule, XP, lesson schedule) is kept in **CSV files** in
   `data/`.
 * **Uploaded PDFs** and cached chapter slices are plain files in `media/`.
 
@@ -33,7 +33,7 @@ flowchart LR
         D[("data/*.csv")]
         M[("media/*.pdf")]
     end
-    CC["Claude Code<br/>(/generate-chapter skill)"]
+    CC["Claude Code<br/>(/generate-chapter, /find-articles skills)"]
 
     UI -- "HTTP (same origin)" --> Next
     Next -- "/api/* rewrite" --> API
@@ -49,7 +49,7 @@ flowchart LR
 | Folder | `frontend/` | `backend/` |
 | Technology | Next.js 16 (App Router, TypeScript), React 19, Bootstrap 5.3, TanStack Query | Django 5.2 LTS, Django REST Framework, PyMuPDF, FSRS, RapidFuzz |
 | Runs as | `npm run dev` / `next start` on port 3000 | `manage.py runserver` / gunicorn on port 8000 |
-| Responsible for | Every screen and interaction: dashboard, study plan, PDF reader, summary modes, editors, practice sessions, printing, language and theme toggles | Login, files, PDF processing, parsing/validating/writing Markdown, progress, spaced repetition, XP, study plan, statistics |
+| Responsible for | Every screen and interaction: dashboard, calendar, study plan, PDF reader, summary modes, editors, practice sessions, printing, language and theme toggles | Login, files, PDF processing, parsing/validating/writing Markdown, progress, spaced repetition, XP, study plan, statistics |
 | Stores data? | No (only UI preferences in `localStorage`) | Yes: `content/`, `data/`, `media/` |
 
 The browser only talks to Next.js. Every request to `/api/...` is forwarded to Django (in development
@@ -65,6 +65,11 @@ study-app/
 ├── .gitignore                   Ignores venv, .env, data/, media/, content/**/_source/
 ├── .claude/skills/generate-chapter/SKILL.md
 │                                The workflow Claude Code follows to write a chapter's content
+├── .claude/skills/find-articles/SKILL.md
+│                                Web search + quality rating of articles/videos for a chapter (resources.md)
+├── .claude/skills/find-articles/fetch.py
+│                                Helper for that skill: YouTube video details, article text and dates
+├── .claude/settings.json        Claude Code permissions: web search and web fetch run without prompts
 ├── docs/
 │   ├── FEATURES.md              User guide: every feature (FEATURES.hu.md: Hungarian version)
 │   ├── ARCHITECTURE.md          This document
@@ -97,13 +102,13 @@ is no import step. The syntax is specified in [CONTENT_FORMAT.md](CONTENT_FORMAT
 
 ### `data/` — state (CSV)
 
-`materials.csv`, `chapters.csv`, `plan.csv`, `doc_index.csv`, `points.csv`, `cards.csv` (mutable
+`materials.csv`, `chapters.csv`, `schedule.csv`, `study_hours.csv`, `doc_index.csv`, `points.csv`, `cards.csv` (mutable
 tables) and `review_log.csv`, `activity.csv`, `xp.csv` (append-only logs). Columns are listed in
 [DATA_FORMAT.md](DATA_FORMAT.md). `.lock` is the lock file that serializes writes.
 
 ### `media/`
 
-`media/<slug>/source.pdf` is the uploaded PDF; `slices/<key>-<start>-<end>.pdf` are cached single-chapter
+`media/<slug>/source.pdf` is the uploaded PDF (an uploaded EPUB is stored converted to PDF); `slices/<key>-<start>-<end>.pdf` are cached single-chapter
 PDFs for the reader; `decorative_xrefs.json` caches which images are repeated icons.
 
 ### `backend/` — BACKEND
@@ -136,10 +141,10 @@ PDFs for the reader; `decorative_xrefs.json` caches which images are repeated ic
 | File | What it does |
 |---|---|
 | `outline.py` | Turns the PDF outline into chapters (pure functions): picks the outline level, merges "Topic 1A" + its title, finds page ranges and lesson groups. |
-| `pdf.py` | PyMuPDF work: read outline, cut chapter slices, extract chapter text, extract figures with captions, crop page regions. |
-| `services.py` | Create/update/delete materials, attach a PDF, (re)build chapters, change chapter status. |
+| `pdf.py` | PyMuPDF work: detect PDF/EPUB, convert EPUB to A4 PDF pages (keeping its outline), read outline, cut chapter slices, extract chapter text, extract figures with captions, crop page regions. |
+| `services.py` | Create/update/delete materials, attach a PDF or EPUB, (re)build chapters, delete a chapter (archives its cards, keeps its Markdown), change chapter status. |
 | `views.py`, `urls.py` | Materials, PDF upload/download, outline, chapter detail/status, chapter PDF, figures, figure files. |
-| `management/commands/import_pdf.py` | `manage.py import_pdf <slug> <file.pdf>` — create a material from a local PDF. |
+| `management/commands/import_pdf.py` | `manage.py import_pdf <slug> <file.pdf\|file.epub>` — create a material from a local PDF or EPUB. |
 | `management/commands/prepare_chapter.py` | Extracts text + candidate figures of a chapter into `_source/` for Claude Code. |
 | `management/commands/crop_figure.py` | Renders a page region as an extra figure (for vector diagrams). |
 
@@ -160,6 +165,7 @@ PDFs for the reader; `decorative_xrefs.json` caches which images are repeated ic
 | `views.py`, `urls.py` | Summary/flashcards/quiz read + edit endpoints, raw Markdown editor, answer check, memorize activity, notes. |
 | `management/commands/check_content.py` | Validate a chapter, adopt referenced figures, reindex; exits non-zero on problems. |
 | `management/commands/stale_report.py` | List cards that are outdated after summary edits. |
+| `management/commands/check_resources.py` | Validate a chapter's `resources.md` (articles/videos); exits non-zero on problems. |
 | `management/commands/reindex_content.py` | Rebuild the CSV index from the Markdown. |
 
 **`apps/study/` — learning progress**
@@ -168,9 +174,9 @@ PDFs for the reader; `decorative_xrefs.json` caches which images are repeated ic
 |---|---|
 | `srs.py` | Spaced repetition (FSRS algorithm via the `fsrs` package) behind two functions. |
 | `services.py` | `record_answer()` (SRS + logs + XP + learned check), memorize activity, per-point progress, levels. |
-| `plan.py` | Generates the study plan (chapters spread over study days, weighted by page count) and its status. |
+| `plan.py` | Global lesson schedule: per-weekday study hours, one chapter per one-hour slot, sharing rules between materials (alternate / one after another / earliest target first / finish together) and material order, "keep scheduled lessons" mode, preview of unsaved settings, manual move/swap (pinned lessons survive rescheduling); per-material status. |
 | `stats.py` | Dashboard numbers: XP, level, streak, due reviews, XP per day, recent activity. |
-| `views.py`, `urls.py` | Practice sessions, answers, study plan, dashboard. |
+| `views.py`, `urls.py` | Practice sessions, answers, schedule (sessions, regenerate, study hours, settings, preview), plan status, dashboard. |
 
 ### `frontend/` — FRONTEND
 
@@ -189,6 +195,7 @@ PDFs for the reader; `decorative_xrefs.json` caches which images are repeated ic
 | `src/app/(app)/chapters/[material]/[key]/page.tsx` | Chapter workspace: Read · Summary · Flashcards · Quiz · Notes steps, status, outdated-cards banner. |
 | `src/app/(app)/practice/page.tsx` | Practice session for a chapter or selected points (flashcards, quiz, write-out). |
 | `src/app/(app)/review/page.tsx` | Spaced-repetition review of all due cards. |
+| `src/app/(app)/calendar/page.tsx` | Calendar of scheduled lessons (`?view=day\|week\|month\|year&date=`). |
 | `src/app/print/chapters/[material]/[key]/page.tsx` | Printable summary (EN / HU / both). |
 | `src/components/layout/AppShell.tsx` | Sidebar, top bar, language switch (EN/HU/EN+HU), dark mode, logout. |
 | `src/components/summary/SummaryTab.tsx` | Summary with Read / Memorize / Select & practice / Edit modes and per-point progress chips. |
@@ -196,9 +203,11 @@ PDFs for the reader; `decorative_xrefs.json` caches which images are repeated ic
 | `src/components/summary/PointEditor.tsx` | Edit a bullet point together with its linked flashcard and quiz question. |
 | `src/components/flashcards/CardsTab.tsx` | Flashcard and quiz lists with editors, "Still valid", raw Markdown, "Practice all". |
 | `src/components/practice/PracticeRunner.tsx` | Runs a session: flip cards + 4 ratings, quiz with shuffled options, write-out; XP toasts. |
-| `src/components/plan/StudyPlan.tsx` | Plan generator and Lesson → Topic tree with status and dates. |
+| `src/components/plan/StudyPlan.tsx` | Material's schedule status and Lesson → Topic tree with status and lesson dates/times. |
+| `src/components/calendar/` | `Calendar.tsx` (day/week time grid, month, year views, drag & drop, Reschedule), `LessonDialog.tsx` (move/swap/release one lesson; also used on the chapter page), `ScheduleModal.tsx` (Schedule / Reschedule dialog: study hours, sharing rule, material order and target dates, live preview, keep option; opens after a material's first import), `StudyHoursFields.tsx`, `actions.ts`, `dates.ts` (local-date helpers). |
 | `src/components/plan/PdfTab.tsx` | PDF upload (with progress) and choice of outline level. |
 | `src/components/notes/*` | Material notes and chapter notes (Markdown editor + preview). |
+| `src/components/resources/ArticlesTab.tsx` | Material's Articles tab: chapter picker + English/Hungarian articles and videos. |
 | `src/components/editor/*` | CodeMirror Markdown editor, raw-file editor modal, figure picker, shared form fields. |
 | `src/components/common/ui.tsx` | Small shared pieces: bilingual text `Bi`, Markdown `Md`, figures, badges, loaders. |
 | `src/lib/api.ts` | `fetch` wrapper: CSRF header, JSON, errors, redirect to login on 401, upload with progress. |
@@ -218,7 +227,7 @@ Content and state are linked by **stable ids** written in the Markdown (`{#usb-2
 ```mermaid
 erDiagram
     MATERIAL ||--o{ CHAPTER : "chapters.csv"
-    MATERIAL ||--o{ PLAN_ITEM : "plan.csv"
+    CHAPTER ||--o| SESSION : "schedule.csv"
     CHAPTER ||--|| SUMMARY_MD : "content/…/summary.md"
     SUMMARY_MD ||--|{ POINT : "{#point-id}"
     POINT ||--|{ FLASHCARD : "flashcards.md ## point-id"
@@ -233,10 +242,11 @@ erDiagram
 
 ## Main flows
 
-### 1. Importing a PDF
+### 1. Importing a PDF or EPUB
 
 `manage.py import_pdf` or the upload on the material's "PDF & chapters" tab stores the file in
-`media/`, reads the PDF outline and creates chapters at the chosen outline level (for the CompTIA book:
+`media/` (an EPUB is first laid out into A4 pages and converted to PDF with its table of contents, so the
+rest of the app only ever sees PDFs), reads the PDF outline and creates chapters at the chosen outline level (for the CompTIA book:
 64 Topics in 20 Lessons). Each chapter gets a page range and its lesson as group. The reader shows a
 cached single-chapter PDF slice.
 
@@ -297,9 +307,13 @@ login require the session; all writes require the CSRF token.
 | `GET /api/auth/csrf/` · `POST login/` · `POST logout/` · `GET me/` | Authentication |
 | `GET POST /api/materials/` · `GET PATCH DELETE /api/materials/<slug>/` | Materials |
 | `GET POST /api/materials/<slug>/pdf/` · `GET …/outline/` · `POST …/chapters/build/` | PDF and chapters |
-| `GET POST /api/materials/<slug>/plan/` | Study plan |
+| `GET /api/materials/<slug>/plan/` | Schedule status of one material |
+| `GET /api/schedule/?start=&end=` · `POST …/regenerate/` · `GET PUT …/hours/` | Lesson schedule, regenerate (`keep_scheduled`), study hours |
+| `GET PUT /api/schedule/settings/` · `POST …/preview/` | Schedule dialog: study hours, sharing rule, material order, target dates (PUT saves and reschedules); preview of unsaved settings |
+| `PUT PATCH /api/schedule/sessions/<slug>/<key>/` · `POST /api/schedule/swap/` | Move a lesson by hand (pins it) / release it; swap two lessons |
 | `GET POST /api/materials/<slug>/notes/` · `GET PUT DELETE …/notes/<id>/` | Material notes |
-| `GET PATCH /api/chapters/<slug>/<key>/` | Chapter detail, manual status |
+| `GET /api/materials/<slug>/resources/` | Articles and videos of every chapter (from `resources.md`) |
+| `GET PATCH DELETE /api/chapters/<slug>/<key>/` | Chapter detail, manual status, delete (rebuilding the chapters restores it) |
 | `GET …/pdf/` · `GET …/files/<path>` · `GET POST …/figures/` | Chapter PDF slice, figure files, figure picker |
 | `GET POST …/summary/` | Summary (+ progress, stale flags) / structured edits (`op`) |
 | `GET POST …/flashcards/` · `GET POST …/quiz/` | Cards / structured edits |

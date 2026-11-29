@@ -150,19 +150,36 @@ class Table(Generic[R]):
             header = next(reader)
         except StopIteration:
             return []
-        if header != self.columns:
-            raise CSVSchemaError(
-                f"{self.path}: header {header} does not match expected columns {self.columns}"
-            )
+        missing = self._missing_columns(header)
         rows: list[R] = []
         for lineno, cells in enumerate(reader, start=2):
             if not cells:
                 continue
-            if len(cells) != len(self.columns):
-                raise CSVSchemaError(f"{self.path}:{lineno}: expected {len(self.columns)} cells, got {len(cells)}")
+            if len(cells) != len(header):
+                raise CSVSchemaError(f"{self.path}:{lineno}: expected {len(header)} cells, got {len(cells)}")
+            cells = cells + [""] * len(missing)  # columns added later read as empty (their default)
             values = {c: _from_cell(v, self.types[c]) for c, v in zip(self.columns, cells)}
             rows.append(self.row_type(**values))
         return rows
+
+    def _missing_columns(self, header: list[str]) -> list[str]:
+        """Columns added at the end of the dataclass since the file was written.
+
+        That is the one migration done automatically: their cells read as empty (None, "", False, 0)
+        and the next write stores the full header. Any other header difference is an error.
+        """
+        if header == self.columns:
+            return []
+        missing = self.columns[len(header):]
+        if self.columns[: len(header)] == header and missing:
+            for c in missing:
+                try:
+                    _from_cell("", self.types[c])
+                except ValueError:
+                    break
+            else:
+                return missing
+        raise CSVSchemaError(f"{self.path}: header {header} does not match expected columns {self.columns}")
 
     def _read_fresh(self) -> list[R]:
         try:
@@ -239,8 +256,9 @@ class Table(Generic[R]):
             if path.exists() and path.stat().st_size > 0:
                 with open(path, encoding="utf-8") as fh:
                     header = next(csv.reader([fh.readline()]), [])
-                if header != self.columns:
-                    raise CSVSchemaError(f"{path}: header {header} does not match {self.columns}")
+                if self._missing_columns(header):  # old header: rewrite the file with the new one
+                    self._atomic_write(self._serialize(self._read_fresh() + list(rows)))
+                    return
                 buf = io.StringIO()
                 w = csv.writer(buf, lineterminator="\n")
                 for r in rows:

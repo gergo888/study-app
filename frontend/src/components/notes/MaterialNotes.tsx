@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { ErrorAlert, Loader, Md } from "@/components/common/ui";
 import { MarkdownEditor } from "@/components/editor/MarkdownEditor";
+import { MarkdownHelp, MarkdownHelpButton } from "@/components/notes/MarkdownHelp";
 import { api } from "@/lib/api";
 import { qk, useNotes } from "@/lib/queries";
 import { useToast } from "@/lib/toast";
@@ -16,6 +17,7 @@ function NoteForm({ slug, note, onDeleted }: { slug: string; note: NoteSummary; 
   const [title, setTitle] = useState(note.title);
   const [body, setBody] = useState(note.body ?? "");
   const [preview, setPreview] = useState(false);
+  const [help, setHelp] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
   const dirty = title !== note.title || body !== (note.body ?? "");
 
@@ -42,7 +44,8 @@ function NoteForm({ slug, note, onDeleted }: { slug: string; note: NoteSummary; 
       <div className="card-body">
         <ErrorAlert error={saveError} />
         <div className="d-flex gap-2 mb-3">
-          <input className="form-control fw-semibold" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input className="form-control fw-semibold" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Note title" />
+          <MarkdownHelpButton open={help} onToggle={() => setHelp(!help)} />
           <div className="seg">
             <button aria-pressed={!preview} onClick={() => setPreview(false)}>
               Write
@@ -52,8 +55,9 @@ function NoteForm({ slug, note, onDeleted }: { slug: string; note: NoteSummary; 
             </button>
           </div>
         </div>
+        {help && <MarkdownHelp />}
         {preview ? (
-          <div className="md-preview">
+          <div className="md-preview md-body">
             <Md text={body || "_Empty note_"} />
           </div>
         ) : (

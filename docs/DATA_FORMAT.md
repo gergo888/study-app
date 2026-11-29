@@ -1,8 +1,9 @@
 # State format (CSV)
 
 All state that is not learning content lives in `data/*.csv` (path: `DATA_ROOT`). The tables are
-defined in `backend/apps/core/tables.py`; the CSV header must match the dataclass exactly, otherwise
-the app refuses to read the file.
+defined in `backend/apps/core/tables.py`; the CSV header must match the dataclass, otherwise the app
+refuses to read the file. The one exception: columns added at the *end* of a dataclass read as empty
+(their default) from older files, and the next write stores the new header.
 
 Conventions: UTF-8, comma separated, header row; booleans `1`/`0`; timestamps ISO-8601 in UTC;
 dates `YYYY-MM-DD`; empty cell = no value. Mutable tables are rewritten atomically; logs are
@@ -10,9 +11,11 @@ append-only. Do not edit these files while the app is running.
 
 | File | Kind | Written by |
 |---|---|---|
-| `materials.csv` | mutable | material create/update, PDF upload, plan generation |
+| `materials.csv` | mutable | material create/update, PDF upload, target dates in the Schedule dialog |
 | `chapters.csv` | mutable | PDF import / chapter rebuild, status changes, learned check |
-| `plan.csv` | mutable | "Generate plan" |
+| `schedule.csv` | mutable | the Schedule dialog (Schedule / Reschedule), moving/swapping lessons; chapter delete/rebuild |
+| `study_hours.csv` | mutable | study hours in the Schedule dialog |
+| `settings.csv` | mutable | the Schedule dialog (sharing rule, material order) |
 | `doc_index.csv` | mutable | content sync (which Markdown version was indexed) |
 | `points.csv` | mutable | content sync |
 | `cards.csv` | mutable | content sync, answers (FSRS), "Still valid" |
@@ -29,8 +32,8 @@ append-only. Do not edit these files while the app is running.
 | `pdf_path`, `pdf_name` | Stored PDF (relative to `MEDIA_ROOT`) and its original file name. |
 | `page_count` | Pages of the PDF. |
 | `chapter_level` | Outline level used to build chapters (0 = none yet). |
-| `plan_start`, `plan_target` | Study plan start and (optional) exam/target date. |
-| `study_weekdays` | Study days, `0`=Monday … `6`=Sunday, comma separated. |
+| `plan_target` | Optional exam/target date (`YYYY-MM-DD`) used by the *Earliest target first* sharing rule. |
+| `plan_start`, `study_weekdays` | **Unused** since the global schedule replaced per-material plans; kept so existing files still match the header. |
 | `created_at` | Creation time. |
 
 ## chapters.csv
@@ -46,9 +49,33 @@ append-only. Do not edit these files while the app is running.
 | `read_at`, `learned_at` | When it was marked read / learned. |
 | `learned_via` | `quiz`, `flashcards`, `reveal` (memorize mode) or `manual`. |
 
-## plan.csv
+## schedule.csv
 
-`material`, `chapter`, `order`, `scheduled_date` — one row per chapter of a generated plan.
+One row per scheduled lesson (study session) of the global schedule — one chapter in one time slot.
+Replaces the old `plan.csv`, which is no longer read.
+
+| Column | Meaning |
+|---|---|
+| `material`, `chapter` | The chapter (lesson). |
+| `order` | Position in the whole schedule (all materials). |
+| `scheduled_date` | Local date of the session. |
+| `start_time` | Local start time, `HH:MM`. |
+| `minutes` | Length (60: one lesson = one hour). |
+| `pinned` | `1` if the lesson was moved or swapped by hand: Regenerate keeps it there until its time has passed. |
+
+## study_hours.csv
+
+`weekday` (`0`=Monday … `6`=Sunday), `enabled`, `start`, `end` (`HH:MM`). When the file is empty,
+every day defaults to 17:00–20:00.
+
+## settings.csv
+
+App-wide settings, one `key`,`value` pair per row. A missing file or key means the default.
+
+| Key | Value |
+|---|---|
+| `schedule.sharing` | How the materials share the study hours: `alternate` (default, take turns), `sequential` (one after another), `target` (earliest target date first, then the others take turns) or `proportional` (finish together). |
+| `schedule.order` | Material slugs separated by commas: the turn order / sequence. Materials not listed follow by creation time; unknown slugs are ignored. |
 
 ## doc_index.csv
 

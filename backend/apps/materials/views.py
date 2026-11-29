@@ -31,16 +31,13 @@ def material_json(m: tables.MaterialRow) -> dict:
         "chapter_level": m.chapter_level,
         "chapters_total": len(chapters),
         "status_counts": counts,
-        "plan": {
-            "start": m.plan_start.isoformat() if m.plan_start else None,
-            "target": m.plan_target.isoformat() if m.plan_target else None,
-            "weekdays": [int(d) for d in m.study_weekdays.split(",") if d.strip()],
-        },
         "created_at": m.created_at.isoformat(),
     }
 
 
-def chapter_json(c: tables.ChapterRow, *, plan_date: str | None = None) -> dict:
+def chapter_json(
+    c: tables.ChapterRow, *, plan_date: str | None = None, plan_time: str | None = None, plan_pinned: bool = False
+) -> dict:
     docs = {k: repository.doc_path(c.material, c.key, k).exists() for k in ("summary", "flashcards", "quiz")}
     return {
         "material": c.material,
@@ -60,6 +57,8 @@ def chapter_json(c: tables.ChapterRow, *, plan_date: str | None = None) -> dict:
         "has_content": docs["summary"],
         "docs": docs,
         "scheduled_date": plan_date,
+        "scheduled_time": plan_time,
+        "scheduled_pinned": plan_pinned,
     }
 
 
@@ -84,8 +83,12 @@ class MaterialDetailView(APIView):
     def get(self, request, slug):
         m = services.get_material(slug)
         plan = plan_service.plan_status(slug)
-        chapters = [chapter_json(c, plan_date=plan["items"].get(c.key)) for c in services.material_chapters(slug)]
-        return Response({**material_json(m), "chapters": chapters, "plan_status": {k: v for k, v in plan.items() if k != "items"}})
+        chapters = [
+            chapter_json(c, plan_date=plan["items"].get(c.key), plan_time=plan["times"].get(c.key))
+            for c in services.material_chapters(slug)
+        ]
+        status_only = {k: v for k, v in plan.items() if k not in ("items", "times", "pinned")}
+        return Response({**material_json(m), "chapters": chapters, "plan_status": status_only})
 
     def patch(self, request, slug):
         ser = MaterialCreateSerializer(data=request.data, partial=True)
@@ -103,25 +106,29 @@ class MaterialPdfView(APIView):
         m = services.get_material(slug)
         if not m.pdf_path:
             raise Http404("no PDF")
-        return serve_file(pdf.pdf_path(m), download_name=m.pdf_name or f"{slug}.pdf")
+        # The stored file is always a PDF, even when an EPUB was uploaded.
+        name = Path(m.pdf_name).with_suffix(".pdf").name if m.pdf_name else f"{slug}.pdf"
+        return serve_file(pdf.pdf_path(m), download_name=name)
 
     def post(self, request, slug):
         services.get_material(slug)
         upload = request.FILES.get("file")
         if upload is None:
-            return Response({"detail": "Send the PDF as multipart field 'file'."}, status=400)
-        if not upload.name.lower().endswith(".pdf"):
-            return Response({"detail": "Only PDF files are supported."}, status=400)
+            return Response({"detail": "Send the PDF or EPUB as multipart field 'file'."}, status=400)
+        suffix = Path(upload.name).suffix.lower()
+        if suffix not in (".pdf", ".epub"):
+            return Response({"detail": "Only PDF or EPUB files are supported."}, status=400)
         level = request.data.get("level")
-        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
             for chunk in upload.chunks():
                 tmp.write(chunk)
             tmp_path = Path(tmp.name)
         try:
-            with open(tmp_path, "rb") as fh:
-                if fh.read(5) != b"%PDF-":
-                    return Response({"detail": "The file is not a PDF."}, status=400)
+            if pdf.detect_format(tmp_path) != suffix[1:]:
+                return Response({"detail": f"The file is not a valid {suffix[1:].upper()}."}, status=400)
             m = services.attach_pdf(slug, tmp_path, upload.name, move=True, level=int(level) if level else None)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=400)
         finally:
             tmp_path.unlink(missing_ok=True)
         return Response(material_json(m), status=status.HTTP_201_CREATED)
@@ -167,7 +174,9 @@ class ChapterDetailView(APIView):
         plan = plan_service.plan_status(slug)
         return Response(
             {
-                **chapter_json(c, plan_date=plan["items"].get(key)),
+                **chapter_json(
+                    c, plan_date=plan["items"].get(key), plan_time=plan["times"].get(key), plan_pinned=plan["pinned"].get(key, False)
+                ),
                 "material_title": m.title,
                 "prev": chapters[idx - 1].key if idx > 0 else None,
                 "next": chapters[idx + 1].key if idx + 1 < len(chapters) else None,
@@ -188,6 +197,10 @@ class ChapterDetailView(APIView):
         ser.is_valid(raise_exception=True)
         c = services.set_chapter_status(slug, key, ser.validated_data["status"], via="manual")
         return Response(chapter_json(c))
+
+    def delete(self, request, slug, key):
+        services.delete_chapter(slug, key)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class ChapterPdfView(APIView):

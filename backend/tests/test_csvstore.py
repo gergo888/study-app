@@ -46,6 +46,34 @@ def test_bad_header_fails_loudly():
         t.all()
 
 
+def test_columns_added_at_the_end_are_migrated():
+    t = make_table()
+    t.path.parent.mkdir(parents=True, exist_ok=True)
+    t.path.write_text("key,n,ratio,flag\nold,3,,1\n", encoding="utf-8")  # written before day/ts existed
+    assert t.all() == [Row("old", 3, None, True, None, None)]
+    t.append(Row("new", 1, None, False, None, None))  # upgrades the header first
+    assert t.path.read_text(encoding="utf-8").splitlines()[0] == "key,n,ratio,flag,day,ts"
+    assert [r.key for r in t.all()] == ["old", "new"]
+
+
+def test_other_header_changes_still_fail():
+    t = make_table()
+    t.path.parent.mkdir(parents=True, exist_ok=True)
+    t.path.write_text("key,ratio,n,flag,day,ts\nx,,1,0,,\n", encoding="utf-8")  # reordered
+    with pytest.raises(CSVSchemaError):
+        t.all()
+
+    @dataclasses.dataclass(frozen=True)
+    class Strict:
+        key: str
+        when: date  # required: an old file cannot provide it
+
+    strict = Table("strict", Strict)
+    strict.path.write_text("key\nx\n", encoding="utf-8")
+    with pytest.raises(CSVSchemaError):
+        strict.all()
+
+
 def test_failed_update_leaves_file_intact():
     t = make_table()
     t.update(lambda _: [Row("keep", 1, None, False, None, None)])

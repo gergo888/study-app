@@ -12,5 +12,6 @@ urlpatterns = [
     path(f"{C}/points/<str:point_key>/activity/", views.PointActivityView.as_view()),
     path(f"{C}/<str:kind>/", views.CardsView.as_view()),  # flashcards | quiz
     path("materials/<str:slug>/notes/", views.NotesView.as_view()),
+    path("materials/<str:slug>/resources/", views.MaterialResourcesView.as_view()),
     path("materials/<str:slug>/notes/<str:note_id>/", views.NoteDetailView.as_view()),
 ]

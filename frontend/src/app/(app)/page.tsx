@@ -138,7 +138,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="small text-secondary">
                       {c.learned}/{c.total} learned
-                      {c.scheduled_date && ` · planned for ${fmtDate(c.scheduled_date)}`}
+                      {c.scheduled_date && ` · planned for ${fmtDate(c.scheduled_date)} ${c.scheduled_time ?? ""}`}
                       {c.behind > 0 && <span className="text-danger"> · {c.behind} behind plan</span>}
                     </div>
                   </div>

@@ -13,7 +13,6 @@ export interface Material {
   chapter_level: number;
   chapters_total: number;
   status_counts: Record<ChapterStatus, number>;
-  plan: { start: string | null; target: string | null; weekdays: number[] };
   created_at: string;
 }
 
@@ -35,6 +34,8 @@ export interface Chapter {
   has_content: boolean;
   docs: { summary: boolean; flashcards: boolean; quiz: boolean };
   scheduled_date: string | null;
+  scheduled_time: string | null;
+  scheduled_pinned: boolean;
 }
 
 export interface PlanStatus {
@@ -44,8 +45,8 @@ export interface PlanStatus {
   scheduled_by_today: number;
   behind: number;
   on_track: boolean;
+  unscheduled: number;
   next_chapter: string | null;
-  items?: Record<string, string>;
 }
 
 export interface MaterialDetail extends Material {
@@ -225,11 +226,135 @@ export interface Dashboard {
     title: string;
     status: ChapterStatus;
     scheduled_date: string | null;
+    scheduled_time: string | null;
     behind: number;
     learned: number;
     total: number;
   }[];
   today: string;
+}
+
+export interface StudyHours {
+  weekday: number; // Mon=0 .. Sun=6
+  enabled: boolean;
+  start: string; // "HH:MM"
+  end: string;
+}
+
+/** One scheduled lesson (one chapter in one time slot). */
+export interface Session {
+  material: string;
+  material_title: string;
+  color: number; // index of the material, for its color
+  chapter: string;
+  code: string;
+  title: string;
+  status: ChapterStatus;
+  date: string; // local "YYYY-MM-DD"
+  start: string; // "HH:MM"
+  end: string;
+  pinned: boolean; // placed by hand: Regenerate keeps it
+}
+
+export interface ScheduleInfo {
+  hours: StudyHours[];
+  lesson_minutes: number;
+  unscheduled: number;
+  today: string;
+  now: string; // local "YYYY-MM-DDTHH:MM"
+}
+
+export interface ScheduleResponse extends ScheduleInfo {
+  sessions: Session[];
+}
+
+export interface RegenerateResult extends ScheduleInfo {
+  scheduled: number;
+  first: string | null;
+  last: string | null;
+}
+
+/** How the study materials share the hourly slots. */
+export type Sharing = "alternate" | "sequential" | "target" | "proportional";
+
+export interface ScheduleMaterial {
+  slug: string;
+  title: string;
+  color: number;
+  target: string | null; // exam/target date "YYYY-MM-DD"
+  unlearned: number;
+  scheduled: number; // unlearned lessons that have a slot
+  unscheduled: number;
+}
+
+/** GET /schedule/settings/: the saved settings; materials are in scheduling order. */
+export interface ScheduleSettings extends ScheduleInfo {
+  sharing: Sharing;
+  materials: ScheduleMaterial[];
+}
+
+/** The Schedule dialog's (unsaved) choices. */
+export interface ScheduleDraft {
+  hours: StudyHours[];
+  sharing: Sharing;
+  order: string[];
+  targets: Record<string, string | null>;
+  keep_scheduled: boolean;
+}
+
+export interface PreviewMaterial {
+  slug: string;
+  title: string;
+  color: number;
+  todo: number; // unlearned lessons
+  new: number; // lessons that get a new slot
+  first: string | null;
+  last: string | null;
+  target: string | null;
+  misses_target: boolean;
+}
+
+export interface SchedulePreview {
+  sharing: Sharing;
+  scheduled: number;
+  last: string | null;
+  materials: PreviewMaterial[];
+}
+
+export interface SaveScheduleResult extends ScheduleSettings {
+  scheduled: number;
+  first: string | null;
+  last: string | null;
+}
+
+export interface ResourceItem {
+  title: string;
+  url: string;
+  source: string;
+  score: number; // 7–10: only good results are listed
+  summary: string;
+  published: string;
+  duration: string;
+}
+
+export interface ResourceSection {
+  id: "en-articles" | "en-videos" | "hu-articles" | "hu-videos";
+  title: string;
+  lang: "en" | "hu";
+  kind: "article" | "video";
+  items: ResourceItem[];
+}
+
+/** Curated articles and videos of one chapter (content/<slug>/<key>/resources.md). */
+export interface ChapterResources {
+  chapter: string;
+  code: string;
+  title: string;
+  count: number;
+  exists: boolean;
+  searched: string | null;
+  sections: ResourceSection[];
+  issues: Issue[];
 }
 
 export interface NoteSummary {

@@ -1,9 +1,13 @@
-"""PDF processing with PyMuPDF: outline, chapter slices, text and figure extraction."""
+"""PDF processing with PyMuPDF: outline, chapter slices, text and figure extraction.
+
+EPUB books are converted to PDF once at import (``epub_to_pdf``), so everything else only sees PDFs.
+"""
 
 from __future__ import annotations
 
 import json
 import os
+import zipfile
 from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -20,6 +24,12 @@ DECORATIVE_MIN_PAGES = 20
 MIN_FIG_W, MIN_FIG_H = 120, 80
 FIGURE_DPI = 160
 CAPTION_MAX_GAP = 60  # points below the image
+# Page layout for EPUB → PDF conversion (A4 in points). Changing it changes page numbers of new imports.
+EPUB_PAGE_W, EPUB_PAGE_H = 595, 842
+EPUB_FONT_SIZE = 11
+# Applied on top of the book's CSS. MuPDF reserves too little height for images with
+# ``vertical-align: middle`` (common in publisher CSS, e.g. Springer), so text is printed over them.
+EPUB_USER_CSS = "img { vertical-align: baseline !important; }"
 
 
 @dataclass
@@ -51,6 +61,56 @@ def _atomic_save(doc: pymupdf.Document, target: Path) -> None:
     tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
     doc.save(tmp, garbage=3, deflate=True)
     os.replace(tmp, target)
+
+
+def detect_format(path: Path) -> str | None:
+    """"pdf", "epub" or None, from the file content (not the name)."""
+    with open(path, "rb") as fh:
+        if fh.read(5) == b"%PDF-":
+            return "pdf"
+    try:
+        with zipfile.ZipFile(path) as zf:
+            if zf.read("mimetype").strip() == b"application/epub+zip":
+                return "epub"
+    except (zipfile.BadZipFile, KeyError, OSError):
+        pass
+    return None
+
+
+def _clean_text(text: str) -> str:
+    """Normalise whitespace and drop soft hyphens.
+
+    PyMuPDF's ``set_toc``/``set_metadata`` encode U+00A0 (no-break space, common in EPUB titles like
+    "1.\\u00a0Exam Overview") as PDFDocEncoding 0xA0, which reads back as "€", and U+00AD as NUL.
+    """
+    return " ".join(text.replace("\xad", "").split())
+
+
+def epub_to_pdf(source: Path, target: Path) -> None:
+    """Lay the EPUB out into fixed pages and save it as a PDF, keeping its outline and metadata.
+
+    Raises ValueError if MuPDF cannot read or lay out the book.
+    """
+    show_errors = pymupdf.TOOLS.mupdf_display_errors()
+    pymupdf.TOOLS.mupdf_display_errors(False)  # publisher CSS triggers hundreds of harmless syntax errors
+    user_css = pymupdf.mupdf.fz_user_css()  # process-wide MuPDF setting: set for this conversion only
+    pymupdf.mupdf.fz_set_user_css(EPUB_USER_CSS)
+    try:
+        with pymupdf.open(source, filetype="epub") as epub:
+            epub.layout(width=EPUB_PAGE_W, height=EPUB_PAGE_H, fontsize=EPUB_FONT_SIZE)
+            toc = [[level, _clean_text(title), page] for level, title, page in epub.get_toc(simple=True)]
+            meta = {k: _clean_text((epub.metadata or {}).get(k) or "") for k in ("title", "author", "subject", "keywords")}
+            data = epub.convert_to_pdf()
+    except RuntimeError as exc:  # pymupdf.FileDataError and other MuPDF errors
+        raise ValueError(f"The EPUB could not be converted: {exc}") from exc
+    finally:
+        pymupdf.mupdf.fz_set_user_css(user_css or "")
+        pymupdf.TOOLS.mupdf_display_errors(bool(show_errors))
+    with pymupdf.open("pdf", data) as out:
+        if toc:
+            out.set_toc(toc)
+        out.set_metadata(meta)
+        _atomic_save(out, target)
 
 
 def chapter_slice(material: tables.MaterialRow, chapter: tables.ChapterRow) -> Path:

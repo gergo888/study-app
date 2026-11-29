@@ -18,6 +18,9 @@ from .model import (
     Issue,
     NoteDoc,
     Point,
+    Resource,
+    ResourceDoc,
+    RESOURCE_SECTIONS,
     QuizDoc,
     QuizOption,
     QuizQuestion,
@@ -38,7 +41,10 @@ OPTION_RE = re.compile(r"^-\s+\[(?P<mark>[ xX])\]\s+(?P<text>.*)$")
 FIGURE_RE = re.compile(r"^!\[(?P<caption>.*?)\]\((?P<path>[^)\s]+)\)$")
 PAIR_SPLIT_RE = re.compile(r"(?<!\\) \| ")
 
+RESOURCE_RE = re.compile(r"^-\s+\[(?P<title>.+?)\]\((?P<url>[^)\s]+)\)\s*$")
+
 POINT_FIELDS = {"hu-title", "en", "hu", "concepts", "figure"}
+RESOURCE_FIELDS = {"source", "score", "summary", "published", "duration"}
 CARD_FIELDS = {"front-en", "front-hu", "back-en", "back-hu", "figure"}
 QUIZ_FIELDS = {"q-en", "q-hu", "why-en", "why-hu", "figure"}
 
@@ -328,3 +334,60 @@ def parse_quiz(text: str) -> tuple[QuizDoc, list[Issue]]:
 def parse_note(text: str) -> tuple[NoteDoc, list[Issue]]:
     meta, body, issues = split_front_matter(text, "notes")
     return NoteDoc(meta=meta, body="\n".join(line for _, line in body).strip("\n")), issues
+
+
+# ---------------------------------------------------------------- resources
+
+
+def parse_resources(text: str) -> tuple[ResourceDoc, list[Issue]]:
+    """resources.md: ``## Heading {#en-articles}`` sections of ``- [Title](url)`` items with fields."""
+    meta, body, issues = split_front_matter(text, "resources")
+    doc = ResourceDoc(meta=meta)
+    section: str | None = None
+    seen: set[str] = set()
+    item: Resource | None = None
+    for lineno, line in body:
+        if not line.strip() or H1_RE.match(line):
+            continue
+        m = SECTION_RE.match(line)
+        if m:
+            key = m.group("key")
+            item = None
+            if key not in RESOURCE_SECTIONS:
+                issues.append(Issue(lineno, f"unknown section {{#{key}}}; use one of {', '.join(RESOURCE_SECTIONS)}", doc="resources"))
+                section = None
+            elif key in seen:
+                issues.append(Issue(lineno, f"section {{#{key}}} appears twice", doc="resources"))
+                section = None
+            else:
+                seen.add(key)
+                section = key
+            continue
+        if line.startswith("## "):
+            issues.append(Issue(lineno, "section heading must be '## <Title> {#en-articles|en-videos|hu-articles|hu-videos}'", doc="resources"))
+            section = item = None
+            continue
+        m = RESOURCE_RE.match(line)
+        if m:
+            if section is None:
+                issues.append(Issue(lineno, "resource outside a known section", doc="resources"))
+                item = None
+                continue
+            item = Resource(title=m.group("title").strip(), url=m.group("url"), line=lineno)
+            doc.sections[section].append(item)
+            continue
+        m = POINT_FIELD_RE.match(line)
+        if m and item is not None:
+            name, value = m.group("name"), (m.group("value") or "").strip()
+            if name not in RESOURCE_FIELDS:
+                issues.append(Issue(lineno, f"unknown resource field '{name}'", doc="resources"))
+            elif name == "score":
+                try:
+                    item.score = int(value.split("/")[0])
+                except ValueError:
+                    issues.append(Issue(lineno, f"score must be a whole number 1–10, got {value!r}", doc="resources"))
+            else:
+                setattr(item, name, value)
+            continue
+        issues.append(Issue(lineno, f"unexpected line: {line.strip()[:80]!r} (expected '- [Title](https://…)' or '  - field: value')", doc="resources"))
+    return doc, issues

@@ -34,7 +34,7 @@ export default function LoginPage() {
             <span className="brand-mark">
               <i className="bi bi-mortarboard-fill" />
             </span>
-            <span className="fw-bold fs-5">StudyDesk</span>
+            <span className="fw-bold fs-5">StudyApp</span>
           </div>
           <h1 className="h5 mb-1">Welcome back</h1>
           <p className="text-secondary small mb-4">Enter your password to continue studying.</p>

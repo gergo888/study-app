@@ -1,7 +1,8 @@
 """All CSV tables of the app (the whole persistent state besides Markdown and PDFs).
 
 Documented column by column in docs/DATA_FORMAT.md. Changing a dataclass here
-changes the CSV header, so existing files must be migrated by hand.
+changes the CSV header: columns added at the *end* (with an empty default) are migrated
+automatically by csvstore; any other change needs a migration of the existing files.
 """
 
 from __future__ import annotations
@@ -21,9 +22,11 @@ class MaterialRow:
     pdf_name: str  # original file name
     page_count: int
     chapter_level: int  # outline level used for chapters (0 = not built)
+    # plan_start and study_weekdays are unused since the global schedule (schedule.csv +
+    # study_hours.csv) replaced per-material plans; kept so existing materials.csv files still match.
     plan_start: date | None
-    plan_target: date | None
-    study_weekdays: str  # e.g. "0,1,2,3,4" (Mon=0)
+    plan_target: date | None  # optional exam/target date (the "Earliest target first" sharing rule)
+    study_weekdays: str
     created_at: datetime
 
 
@@ -46,10 +49,33 @@ class ChapterRow:
 
 @dataclass(frozen=True)
 class PlanRow:
+    """One study session of the global schedule: one chapter (lesson) in one time slot."""
+
     material: str
     chapter: str
-    order: int
-    scheduled_date: date
+    order: int  # position in the global schedule
+    scheduled_date: date  # local date
+    start_time: str  # local time "HH:MM"
+    minutes: int
+    pinned: bool  # placed by hand (moved/swapped): Regenerate keeps it while it is in the future
+
+
+@dataclass(frozen=True)
+class StudyHoursRow:
+    """When the user studies on a weekday; the scheduler fills these hours with lessons."""
+
+    weekday: int  # Mon=0 .. Sun=6
+    enabled: bool
+    start: str  # "HH:MM"
+    end: str  # "HH:MM"
+
+
+@dataclass(frozen=True)
+class SettingRow:
+    """App-wide settings as key/value pairs, e.g. ``schedule.sharing`` = ``alternate``."""
+
+    key: str
+    value: str
 
 
 @dataclass(frozen=True)
@@ -131,7 +157,9 @@ class XPRow:
 
 materials = Table("materials", MaterialRow)
 chapters = Table("chapters", ChapterRow)
-plan = Table("plan", PlanRow)
+plan = Table("schedule", PlanRow)
+study_hours = Table("study_hours", StudyHoursRow)
+settings = Table("settings", SettingRow)
 doc_index = Table("doc_index", DocIndexRow)
 points = Table("points", PointRow)
 cards = Table("cards", CardRow)
@@ -139,4 +167,4 @@ review_log = Table("review_log", ReviewLogRow, append_only=True)
 activity = Table("activity", ActivityRow, append_only=True)
 xp = Table("xp", XPRow, append_only=True)
 
-ALL_TABLES = [materials, chapters, plan, doc_index, points, cards, review_log, activity, xp]
+ALL_TABLES = [materials, chapters, plan, study_hours, settings, doc_index, points, cards, review_log, activity, xp]

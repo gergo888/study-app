@@ -10,6 +10,7 @@ from . import notes as notes_service
 from . import ops, repository, serializers as out, sync
 from .answer_check import check_answer
 from .mdformat import validate
+from .mdformat.model import RESOURCE_SECTIONS
 
 DOC_KINDS = ("summary", "flashcards", "quiz", "notes")
 
@@ -203,3 +204,59 @@ class NoteDetailView(APIView):
         material_services.get_material(slug)
         notes_service.delete_note(slug, note_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def resources_json(slug: str, key: str) -> dict:
+    """The chapter's resources.md as four sections (each possibly empty)."""
+    loaded = repository.load(slug, key, "resources")
+    doc = loaded.doc
+    sections = []
+    for sid, (heading, lang, kind) in RESOURCE_SECTIONS.items():
+        items = doc.sections[sid] if doc else []
+        sections.append(
+            {
+                "id": sid,
+                "title": heading,
+                "lang": lang,
+                "kind": kind,
+                "items": [
+                    {
+                        "title": r.title,
+                        "url": r.url,
+                        "source": r.source,
+                        "score": r.score,
+                        "summary": r.summary,
+                        "published": r.published,
+                        "duration": r.duration,
+                    }
+                    for r in items
+                ],
+            }
+        )
+    meta = doc.meta if doc else {}
+    return {
+        "exists": loaded.exists,
+        "searched": str(meta.get("searched", "")) or None,
+        "sections": sections,
+        "issues": _issues(loaded),
+    }
+
+
+class MaterialResourcesView(APIView):
+    """GET → curated articles/videos of every chapter of a material (written by the find-articles skill)."""
+
+    def get(self, request, slug):
+        material_services.get_material(slug)
+        out_ = []
+        for c in material_services.material_chapters(slug):
+            data = resources_json(slug, c.key)
+            out_.append(
+                {
+                    "chapter": c.key,
+                    "code": c.code,
+                    "title": c.title,
+                    "count": sum(len(s["items"]) for s in data["sections"]),
+                    **data,
+                }
+            )
+        return Response(out_)

@@ -15,6 +15,10 @@ import type {
   OutlineInfo,
   QuizQuestion,
   RawDoc,
+  ChapterResources,
+  ScheduleDraft,
+  SchedulePreview,
+  ScheduleResponse,
   SummaryResponse,
 } from "./types";
 
@@ -30,6 +34,9 @@ export const qk = {
   notes: (slug: string) => ["notes", slug] as const,
   note: (slug: string, id: string) => ["note", slug, id] as const,
   dashboard: ["dashboard"] as const,
+  schedule: (start: string, end: string) => ["schedule", start, end] as const,
+  schedulePreview: (draft: ScheduleDraft) => ["schedulePreview", JSON.stringify(draft)] as const,
+  resources: (slug: string) => ["resources", slug] as const,
 };
 
 export const useMaterials = () => useQuery({ queryKey: qk.materials, queryFn: () => api<Material[]>("/materials/") });
@@ -57,6 +64,24 @@ export const useFigures = (slug: string, key: string, enabled = true) =>
   useQuery({ queryKey: qk.figures(slug, key), queryFn: () => api<FiguresResponse>(`/chapters/${slug}/${key}/figures/`), enabled });
 export const useNotes = (slug: string) =>
   useQuery({ queryKey: qk.notes(slug), queryFn: () => api<NoteSummary[]>(`/materials/${slug}/notes/`) });
+export const useSchedule = (start: string, end: string, enabled = true) =>
+  useQuery({
+    queryKey: qk.schedule(start, end),
+    queryFn: () => api<ScheduleResponse>(`/schedule/?start=${start}&end=${end}`),
+    placeholderData: (prev) => prev, // keep the old view while the next range loads
+    enabled,
+  });
+/** What the schedule would look like with the dialog's unsaved choices (nothing is saved). */
+export const useSchedulePreview = (draft: ScheduleDraft | null) =>
+  useQuery({
+    queryKey: draft ? qk.schedulePreview(draft) : ["schedulePreview", "none"],
+    queryFn: ({ signal }) => api<SchedulePreview>("/schedule/preview/", { body: draft, signal }),
+    enabled: draft !== null,
+    placeholderData: (prev) => prev, // keep the last preview while the next one loads
+    retry: false,
+  });
+export const useResources = (slug: string) =>
+  useQuery({ queryKey: qk.resources(slug), queryFn: () => api<ChapterResources[]>(`/materials/${slug}/resources/`) });
 export const useDashboard = () => useQuery({ queryKey: qk.dashboard, queryFn: () => api<Dashboard>("/stats/dashboard/") });
 
 /** Invalidate everything that depends on a chapter's documents or progress. */
@@ -88,6 +113,21 @@ export function useCardOp(slug: string, key: string, kind: "flashcards" | "quiz"
     mutationFn: (body: Record<string, unknown>) =>
       api<{ sha: string; key?: string }>(`/chapters/${slug}/${key}/${kind}/`, { body }),
     onSettled: () => invalidate(slug, key),
+  });
+}
+
+/** Delete a chapter (rebuilding the chapters from the outline brings it back). */
+export function useDeleteChapter(slug: string, key: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api(`/chapters/${slug}/${key}/`, { method: "DELETE" }),
+    onSuccess: () => {
+      for (const queryKey of [qk.chapter(slug, key), qk.summary(slug, key), ["cards", slug, key], ["raw", slug, key]]) {
+        qc.removeQueries({ queryKey });
+      }
+      // Counts, plan, due reviews and the dashboard all change.
+      qc.invalidateQueries();
+    },
   });
 }
 

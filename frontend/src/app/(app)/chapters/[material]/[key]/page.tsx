@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
 import Dropdown from "react-bootstrap/Dropdown";
 
 import { ErrorAlert, Loader, StatusBadge } from "@/components/common/ui";
+import { LessonDialog } from "@/components/calendar/LessonDialog";
 import { CardsTab } from "@/components/flashcards/CardsTab";
 import { ChapterNotes } from "@/components/notes/ChapterNotes";
 import { SummaryTab } from "@/components/summary/SummaryTab";
-import { useChapter, useSetChapterStatus } from "@/lib/queries";
+import { useChapter, useDeleteChapter, useSetChapterStatus } from "@/lib/queries";
 import { useToast } from "@/lib/toast";
 import type { ChapterDetail, ChapterStatus } from "@/lib/types";
 
@@ -82,6 +84,8 @@ export default function ChapterPage() {
   const toast = useToast();
   const { data: chapter, error, isLoading } = useChapter(material, key);
   const setStatus = useSetChapterStatus(material, key);
+  const deleteChapter = useDeleteChapter(material, key);
+  const [lessonOpen, setLessonOpen] = useState(false);
 
   if (isLoading) return <Loader />;
   if (error || !chapter) return <ErrorAlert error={error} />;
@@ -92,6 +96,20 @@ export default function ChapterPage() {
   const changeStatus = async (s: ChapterStatus) => {
     await setStatus.mutateAsync(s);
     toast(s === "learned" ? "Marked as learned" : "Status updated", "success");
+  };
+  const remove = async () => {
+    const ok = window.confirm(
+      `Delete chapter "${chapter.title}"?\n\nIts status and planned date are lost. The summary, flashcards, quiz and their review history are kept and come back when you rebuild the chapters (material → PDF & chapters).`,
+    );
+    if (!ok) return;
+    try {
+      await deleteChapter.mutateAsync();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not delete the chapter", "error");
+      return;
+    }
+    toast("Chapter deleted", "success");
+    router.push(`/materials/${material}`);
   };
 
   return (
@@ -118,11 +136,11 @@ export default function ChapterPage() {
                 {chapter.counts.points} points · {chapter.counts.flashcards} flashcards · {chapter.counts.quiz} questions
               </span>
             )}
-            {chapter.scheduled_date && (
-              <span>
-                <i className="bi bi-calendar3 me-1" />
-                planned {chapter.scheduled_date}
-              </span>
+            {(chapter.scheduled_date || chapter.status !== "learned") && (
+              <button className="btn btn-link btn-sm p-0 small text-decoration-none" onClick={() => setLessonOpen(true)} title="Move, swap or schedule this lesson">
+                <i className={`bi ${chapter.scheduled_pinned ? "bi-pin-angle-fill" : "bi-calendar3"} me-1`} />
+                {chapter.scheduled_date ? `planned ${chapter.scheduled_date} ${chapter.scheduled_time ?? ""}` : "not scheduled · schedule…"}
+              </button>
             )}
           </div>
         </div>
@@ -138,6 +156,17 @@ export default function ChapterPage() {
                   {s === "learned" ? "Mark as learned" : s === "read" ? "Mark as read" : s === "reading" ? "In progress" : "Not started"}
                 </Dropdown.Item>
               ))}
+            </Dropdown.Menu>
+          </Dropdown>
+          <Dropdown align="end">
+            <Dropdown.Toggle variant="light" size="sm" aria-label="More actions" disabled={deleteChapter.isPending}>
+              <i className="bi bi-three-dots" />
+            </Dropdown.Toggle>
+            <Dropdown.Menu>
+              <Dropdown.Item className="text-danger" onClick={remove}>
+                <i className="bi bi-trash me-2" />
+                Delete chapter
+              </Dropdown.Item>
             </Dropdown.Menu>
           </Dropdown>
           <Link className={`btn btn-sm btn-light ${chapter.prev ? "" : "disabled"}`} href={chapter.prev ? `/chapters/${material}/${chapter.prev}` : "#"} title="Previous chapter">
@@ -188,6 +217,24 @@ export default function ChapterPage() {
       {step === "flashcards" && <CardsTab chapter={chapter} kind="flashcards" />}
       {step === "quiz" && <CardsTab chapter={chapter} kind="quiz" />}
       {step === "notes" && <ChapterNotes slug={material} chapterKey={key} />}
+
+      <LessonDialog
+        lesson={
+          lessonOpen
+            ? {
+                material,
+                chapter: key,
+                title: chapter.title,
+                material_title: chapter.material_title,
+                status: chapter.status,
+                date: chapter.scheduled_date,
+                start: chapter.scheduled_time,
+                pinned: chapter.scheduled_pinned,
+              }
+            : null
+        }
+        onHide={() => setLessonOpen(false)}
+      />
     </>
   );
 }

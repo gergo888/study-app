@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ErrorAlert, Loader, Md } from "@/components/common/ui";
 import { MarkdownEditor } from "@/components/editor/MarkdownEditor";
+import { MarkdownHelp, MarkdownHelpButton } from "@/components/notes/MarkdownHelp";
 import { api } from "@/lib/api";
 import { useRawDoc } from "@/lib/queries";
 import { useToast } from "@/lib/toast";
@@ -20,6 +21,7 @@ function NotesEditor({ doc, slug, chapterKey, onSaved }: { doc: RawDoc; slug: st
   const [front, initialBody] = splitFrontMatter(doc.text);
   const [body, setBody] = useState(initialBody);
   const [preview, setPreview] = useState(false);
+  const [help, setHelp] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
 
   const save = async () => {
@@ -36,22 +38,26 @@ function NotesEditor({ doc, slug, chapterKey, onSaved }: { doc: RawDoc; slug: st
   return (
     <div className="card">
       <div className="card-body">
-        <div className="d-flex align-items-center mb-3">
+        <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
           <div className="small text-secondary">
             Saved as <code>notes.md</code> next to the chapter&apos;s summary.
           </div>
-          <div className="seg ms-auto">
-            <button aria-pressed={!preview} onClick={() => setPreview(false)}>
-              Write
-            </button>
-            <button aria-pressed={preview} onClick={() => setPreview(true)}>
-              Preview
-            </button>
+          <div className="d-flex gap-2 ms-auto">
+            <MarkdownHelpButton open={help} onToggle={() => setHelp(!help)} />
+            <div className="seg">
+              <button aria-pressed={!preview} onClick={() => setPreview(false)}>
+                Write
+              </button>
+              <button aria-pressed={preview} onClick={() => setPreview(true)}>
+                Preview
+              </button>
+            </div>
           </div>
         </div>
         <ErrorAlert error={saveError} />
+        {help && <MarkdownHelp />}
         {preview ? (
-          <div className="md-preview">
+          <div className="md-preview md-body">
             <Md text={body || "_No notes yet_"} />
           </div>
         ) : (

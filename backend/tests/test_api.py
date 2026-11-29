@@ -1,6 +1,8 @@
 from django.test import Client
+from django.utils import timezone
 
 from apps.core import tables
+from apps.study import plan
 
 from .conftest import post
 
@@ -81,9 +83,9 @@ def test_check_answer_endpoint(client_logged_in, content):
 def test_manual_status_and_plan(client_logged_in, chapter):
     r = post(client_logged_in, "/api/chapters/demo/1A/", {"status": "learned"}, method="patch")
     assert r.json()["learned_via"] == "manual"
-    r = post(client_logged_in, "/api/materials/demo/plan/", {"weekdays": [0, 1, 2, 3, 4]})
-    assert r.status_code == 200 and r.json()["learned"] == 1
-    assert tables.plan.first(material="demo", chapter="1A") is not None
+    r = post(client_logged_in, "/api/schedule/regenerate/", {})
+    assert r.status_code == 200 and r.json()["scheduled"] == 0  # nothing left to learn
+    assert client_logged_in.get("/api/materials/demo/plan/").json()["learned"] == 1
 
 
 def test_figure_files_are_path_safe(client_logged_in, content):
@@ -95,6 +97,7 @@ def test_figure_files_are_path_safe(client_logged_in, content):
 
 
 def test_chapter_planned_for_today_is_not_behind(client_logged_in, chapter):
-    r = post(client_logged_in, "/api/materials/demo/plan/", {"weekdays": [0, 1, 2, 3, 4, 5, 6]})
-    body = r.json()
+    morning = timezone.localtime().replace(hour=8, minute=0)
+    plan.regenerate(at=morning)  # first slot: today 17:00
+    body = client_logged_in.get("/api/materials/demo/plan/").json()
     assert body["scheduled_by_today"] == 1 and body["behind"] == 0 and body["on_track"] is True

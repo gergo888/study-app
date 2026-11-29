@@ -22,12 +22,19 @@ from apps.core.paths import chapter_dir
 from .mdformat import parse, render, validate
 from .mdformat.model import Issue
 
-FILES = {"summary": "summary.md", "flashcards": "flashcards.md", "quiz": "quiz.md", "notes": "notes.md"}
+FILES = {
+    "summary": "summary.md",
+    "flashcards": "flashcards.md",
+    "quiz": "quiz.md",
+    "notes": "notes.md",
+    "resources": "resources.md",  # written by the find-articles skill, read-only in the app
+}
 PARSERS = {
     "summary": parse.parse_summary,
     "flashcards": parse.parse_flashcards,
     "quiz": parse.parse_quiz,
     "notes": parse.parse_note,
+    "resources": parse.parse_resources,
 }
 RENDERERS = {
     "summary": render.render_summary,
@@ -39,6 +46,7 @@ VALIDATORS = {
     "summary": validate.validate_summary,
     "flashcards": validate.validate_flashcards,
     "quiz": validate.validate_quiz,
+    "resources": validate.validate_resources,
 }
 
 

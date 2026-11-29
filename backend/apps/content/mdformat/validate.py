@@ -10,7 +10,16 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .model import FlashcardDoc, Issue, QuizDoc, SummaryDoc
+from .model import (
+    RESOURCE_SECTIONS,
+    RESOURCES_MAX_PER_SECTION,
+    RESOURCES_MIN_SCORE,
+    FlashcardDoc,
+    Issue,
+    QuizDoc,
+    ResourceDoc,
+    SummaryDoc,
+)
 
 FIGURE_PATH_RE = re.compile(r"^figures/[A-Za-z0-9._-]+\.(png|jpe?g|gif|webp|svg)$")
 
@@ -118,3 +127,34 @@ def validate_links(summary: SummaryDoc | None, flashcards: FlashcardDoc | None, 
 
 def has_errors(issues: list[Issue]) -> bool:
     return any(i.severity == "error" for i in issues)
+
+
+URL_RE = re.compile(r"^https?://[^\s/]+\.[^\s/]+(/\S*)?$")
+DATE_RE = re.compile(r"^\d{4}(-\d{2}(-\d{2})?)?$")
+DURATION_RE = re.compile(r"^(\d{1,2}:)?\d{1,2}:\d{2}$")
+
+
+def validate_resources(doc: ResourceDoc, chapter_dir: Path | None = None) -> list[Issue]:
+    issues: list[Issue] = []
+    urls: dict[str, int] = {}
+    for key, items in doc.sections.items():
+        heading = RESOURCE_SECTIONS[key][0]
+        if len(items) > RESOURCES_MAX_PER_SECTION:
+            issues.append(Issue(items[RESOURCES_MAX_PER_SECTION].line, f"{heading}: at most {RESOURCES_MAX_PER_SECTION} items", doc="resources"))
+        for r in items:
+            if not URL_RE.match(r.url):
+                issues.append(Issue(r.line, f"not an http(s) URL: {r.url!r}", doc="resources"))
+            if r.url in urls:
+                issues.append(Issue(r.line, f"duplicate URL (also on line {urls[r.url]})", doc="resources"))
+            urls.setdefault(r.url, r.line)
+            _required(issues, "resources", r.line, "source", r.source)
+            _required(issues, "resources", r.line, "summary", r.summary)
+            if not 1 <= r.score <= 10:
+                issues.append(Issue(r.line, "score must be 1–10", doc="resources"))
+            elif r.score < RESOURCES_MIN_SCORE:
+                issues.append(Issue(r.line, f"score {r.score} is below {RESOURCES_MIN_SCORE}: only good results belong here, leave it out", doc="resources"))
+            if r.published and not DATE_RE.match(r.published):
+                issues.append(Issue(r.line, f"published must be YYYY, YYYY-MM or YYYY-MM-DD, got {r.published!r}", doc="resources"))
+            if r.duration and not DURATION_RE.match(r.duration):
+                issues.append(Issue(r.line, f"duration must be M:SS or H:MM:SS, got {r.duration!r}", doc="resources"))
+    return issues

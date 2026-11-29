@@ -1,6 +1,6 @@
-# StudyDesk
+# StudyApp
 
-A personal learning-support app. Import a textbook PDF, study it chapter by chapter, and practise with
+A personal learning-support app. Import a textbook PDF or EPUB, study it chapter by chapter, and practise with
 bilingual (English + Hungarian) summaries, flashcards and quizzes, with spaced repetition and XP.
 Claude Code writes the learning content; the app stores everything as Markdown and CSV files — no
 database.
@@ -33,18 +33,28 @@ npm install
 npm run dev                                # open http://localhost:3000
 ```
 
-## Generate content for a chapter
+## Claude Code skills
 
-Content is written by Claude Code using the project skill in `.claude/skills/generate-chapter/`.
+The app has no AI of its own: Claude Code writes the learning content using the project skills in
+`.claude/skills/`. They are part of the repository, so they are available in any Claude Code session
+opened inside it. `.claude/settings.json` lets them search and read the web without permission prompts.
+
+| Skill | Files | What it does |
+|---|---|---|
+| `generate-chapter` | [SKILL.md](.claude/skills/generate-chapter/SKILL.md) | Summary, flashcards and quiz of a chapter (EN + HU) |
+| `find-articles` | [SKILL.md](.claude/skills/find-articles/SKILL.md), `fetch.py` | Finds, checks and rates articles and videos for the Articles tab |
+
 In Claude Code, inside this repository:
 
 ```
 /generate-chapter comptia-a-plus 1B            # new chapter
 /generate-chapter --refresh comptia-a-plus 1A  # update flashcards/quiz after editing the summary
+/find-articles comptia-a-plus 1B               # English/Hungarian articles and videos (score ≥ 7/10)
 ```
 
-The skill runs `prepare_chapter`, writes `content/<slug>/<key>/{summary,flashcards,quiz}.md` and
-validates them with `check_content`. The app shows the new content immediately. The format is
+`generate-chapter` runs `prepare_chapter`, writes `content/<slug>/<key>/{summary,flashcards,quiz}.md`
+and validates them with `check_content`. `find-articles` writes `content/<slug>/<key>/resources.md`
+and validates it with `check_resources`. The app shows new content immediately. The formats are
 described in [docs/CONTENT_FORMAT.md](docs/CONTENT_FORMAT.md).
 
 ## Useful backend commands
@@ -52,9 +62,10 @@ described in [docs/CONTENT_FORMAT.md](docs/CONTENT_FORMAT.md).
 | Command | What it does |
 |---|---|
 | `manage.py set_password` | Set / change the login password (logs out all browsers). |
-| `manage.py import_pdf <slug> <file.pdf> [--level N]` | Create a material from a PDF and build its chapters. |
+| `manage.py import_pdf <slug> <file.pdf\|file.epub> [--level N]` | Create a material from a PDF or EPUB (converted to PDF pages) and build its chapters. |
 | `manage.py prepare_chapter <slug> <key>` | Extract a chapter's text and figures for Claude Code. |
 | `manage.py check_content <slug> <key>` | Validate a chapter's Markdown and reindex it. |
+| `manage.py check_resources <slug> <key>` | Validate a chapter's `resources.md` (Articles tab). |
 | `manage.py stale_report <slug> <key>` | List flashcards/quiz questions outdated by summary edits. |
 | `manage.py reindex_content --all` | Rebuild the CSV index from all Markdown files. |
 

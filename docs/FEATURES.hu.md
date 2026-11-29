@@ -1,8 +1,8 @@
-# StudyDesk — Funkciók
+# StudyApp — Funkciók
 
 [English](FEATURES.md) · **Magyar**
 
-A StudyDesk egy tankönyv PDF-ből tanfolyamot készít. Feltöltöd a PDF-et, az app fejezetekre bontja, és
+A StudyApp egy tankönyv PDF-ből (vagy EPUB-ból) tanfolyamot készít. Feltöltöd a PDF-et, az app fejezetekre bontja, és
 minden fejezethez kétnyelvű (angol + magyar) összefoglaló, tanulókártyák és kvíz tartozik. A fejezetet
 lépésről lépésre tanulod meg, gyakorlod, az időzített ismétlés (spaced repetition) pedig épp akkor
 hozza vissza a kártyákat, mielőtt elfelejtenéd őket. Az XP, a szintek és a napi sorozat mutatja, hogy
@@ -19,7 +19,7 @@ Az app felülete angol nyelvű, ezért a gombok és menük nevét itt is angolul
 2. [Belépés és tájékozódás](#2-belépés-és-tájékozódás)
 3. [Dashboard (kezdőlap)](#3-dashboard-kezdőlap)
 4. [Tananyagok és PDF-import](#4-tananyagok-és-pdf-import)
-5. [Tanulási terv](#5-tanulási-terv)
+5. [Tanulási terv](#5-tanulási-terv) · [Naptár](#5a-naptár) · [Cikkek](#5b-cikkek)
 6. [A fejezet oldala](#6-a-fejezet-oldala)
 7. [Az összefoglaló: Read, Memorize, Select & practice, Edit](#7-az-összefoglaló-read-memorize-select--practice-edit)
 8. [Tanulókártyák és kvíz](#8-tanulókártyák-és-kvíz)
@@ -57,7 +57,7 @@ flowchart LR
 
 ## 2. Belépés és tájékozódás
 
-**Belépés.** A StudyDesk egyfelhasználós app, egyetlen jelszó védi (felhasználónév nincs). Kilépni a
+**Belépés.** A StudyApp egyfelhasználós app, egyetlen jelszó védi (felhasználónév nincs). Kilépni a
 jobb felső sarokban lévő fiók menüben a **Log out** gombbal lehet. A jelszót a szerveren a
 `manage.py set_password` paranccsal lehet beállítani. Ha megváltoztatod, minden böngészőből kijelentkeztet.
 
@@ -105,18 +105,22 @@ hogy a fejezetek hány százaléka van megtanulva.
 **New material (új tananyag):** add meg a címet és ha akarod, egy leírást, majd **Create**. Az app rögtön
 a PDF fülre visz.
 
-Minden tananyagnak három füle van: **Study plan** (tanulási terv), **PDF & chapters** (PDF és
-fejezetek), **Notes** (jegyzetek). A **Continue with …** gomb a következő, még meg nem tanult fejezethez ugrik.
+Minden tananyagnak négy füle van: **Study plan** (tanulási terv), **PDF & chapters** (PDF és
+fejezetek), **Articles** (cikkek és videók), **Notes** (jegyzetek). A **Continue with …** gomb a következő, még meg nem tanult fejezethez ugrik.
 
 ### PDF & chapters fül
 
-- **Import / Replace PDF:** PDF feltöltése vagy cseréje (folyamatjelző mutatja a feltöltést, aztán
-  beolvassa a tartalomjegyzéket). Az **Open** új lapon megnyitja a teljes PDF-et.
+- **Import / Replace PDF or EPUB:** PDF vagy EPUB könyv feltöltése vagy cseréje (folyamatjelző mutatja a
+  feltöltést, aztán beolvassa a tartalomjegyzéket). Az EPUB-ot az app egyszer A4-es PDF-oldalakká
+  alakítja, a tartalomjegyzékével együtt, így onnantól pontosan úgy működik, mint egy PDF: olvasás,
+  oldalszámok, tanulási terv és ábrák. Az **Open** új lapon megnyitja a teljes PDF-et.
 - **Chapters from the outline:** a PDF tartalomjegyzékének szintjei vannak (például *Lesson* →
   *Topic*). A táblázat szintenként megmutatja, hány fejezetet adna, mennyi az átlagos oldalszám, és
   hoz néhány példát. Az ajánlott szint jelölése **suggested**, a használatban lévőé **in use**. A
   **Use** gombbal újraépítheted a fejezeteket egy másik szint alapján. Azoknál a fejezeteknél, amelyek
   kulcsa nem változik, megmarad a haladás.
+- **Rebuild** (az **in use** szint mellett): ugyanabból a szintből újraépíti a fejezeteket, és minden
+  törölt fejezetet visszahoz; mellette látszik, hány fejezet van törölve.
 
 Minden fejezetnek van kulcsa (pl. `1A`), címe, oldaltartománya és csoportja (pl. a leckéje).
 
@@ -129,25 +133,93 @@ A **Study plan** fül a teljes tananyagot mutatja, és azt, hogy melyik fejezetr
 - **Learned:** megtanult fejezetek az összesből.
 - **Schedule:** **On track** (tartod a tervet), vagy hány fejezettel vagy **lemaradva** (amelyek egy
   korábbi napra voltak tervezve, de még nincsenek megtanulva; a mai fejezet még nem számít késésnek).
-- **Target:** a vizsga / célnap, az oldalak és a fejezetek száma.
+- **Next lesson:** a tananyag következő beütemezett leckéjének dátuma, időpontja és címe.
 
-**Terv készítése / újratervezése:**
-
-| Mező | Jelentés |
-|---|---|
-| **Start** | Az első tanulási nap. |
-| **Exam / target date** | Nem kötelező. A hátralévő fejezetek egyenletesen oszlanak el eddig a napig. |
-| **Study days** | A hét mely napjain tanulsz (H–V). |
-
-A még meg nem tanult fejezetek **oldalszám szerint súlyozva** oszlanak el a tanulási napokon, így egy
-40 oldalas fejezet több időt kap, mint egy 5 oldalas. Céldátum nélkül a tempó nagyjából **25 oldal
-tanulási naponként**. A megtanult fejezetek megtartják a dátumukat. Ha lemaradtál, csak nyomd meg a
-**Regenerate** gombot.
+Alattuk egy megjegyzés a **Calendar** (naptár) oldalra visz, ahol az összes tananyag együtt van
+beütemezve (lásd [Naptár](#5a-naptár)); figyelmeztet, ha a tananyag egyes fejezetei még nincsenek
+beütemezve.
 
 **Fejezetlista:** leckék szerint csoportosítva (leckénként „megtanult / összes”). Minden sorban ott az
 állapot ikonja, a fejezet kulcsa és címe, az oldalak, a **summary ready** jelzés, ha már kész a
-tartalma, és a tervezett dátum (piros, ha elmúlt, és a fejezet még nincs megtanulva). Egy sorra
-kattintva megnyílik a fejezet.
+tartalma, és a tervezett dátum és időpont (piros, ha elmúlt, és a fejezet még nincs megtanulva). Egy
+sorra kattintva megnyílik a fejezet.
+
+## 5a. Naptár
+
+A **Calendar** (oldalsáv) az **összes tananyag** beütemezett leckéit mutatja.
+
+- **Nézetek:** **Day** (nap), **Week** (hét, ez az alapértelmezett), **Month** (hónap) és **Year**
+  (év). A **‹ Today ›** gombokkal lépkedhetsz napok, hetek, hónapok vagy évek között. Egy nap fejlécére
+  vagy dátumára kattintva megnyílik az a nap; az évnézetben a színezés mutatja, hány lecke van egy
+  napon, a hónap nevére kattintva pedig az a hónap nyílik meg.
+- **Leckék:** mindegyik egy blokk az időponttal, a fejezet címével és a tananyaggal, tananyagonként
+  más színnel (jelmagyarázat a naptár fölött). Rákattintva megnyílik a fejezet. A megtanult leckék
+  halványak, ✓ jellel; azok, amelyeknek az ideje elmúlt, de nincsenek megtanulva, **missed** (elmaradt)
+  jelzést kapnak. A nap- és hétnézetben a tanulási időd zölddel van árnyékolva, a piros vonal a
+  jelenlegi időt mutatja.
+- **Hogyan készül az ütemezés:** **egy fejezet = egy lecke = egy óra**. Az ütemező mostantól kezdve
+  tölti fel a tanulási idődet; minden tananyag fejezetei a könyv sorrendjében maradnak. A megtanult
+  fejezetek megtartják a múltbeli idősávjukat.
+- **Ütemezés párbeszédablak:** **magától megnyílik, amikor egy új tananyag PDF/EPUB-ját importálod**,
+  és újra elérhető a **Reschedule** (újraütemezés) gombbal (a naptár eszköztárán és a tananyag Study
+  plan fülén), illetve a **Schedule…** gombbal (a be nem ütemezett leckékről szóló figyelmeztetésben).
+  Részei:
+  - **Study hours (tanulási idő)** – egy összefoglaló sor; a **Change** gombbal naponként állítható:
+    be/ki és -tól/-ig időpont (alapból **minden nap 17:00–20:00**, azaz napi 3 lecke), a naponta és
+    hetente beférő leckék számával.
+  - **Hogyan osztozzanak a tananyagok az idősávokon?**
+    - **Alternate (felváltva)** – sávonként váltják egymást, így minden tananyag párhuzamosan halad
+      (alapértelmezett).
+    - **One after another (egymás után)** – előbb az egyik tananyag végig, aztán a következő.
+    - **Earliest target first (legközelebbi céldátum előre)** – egy tananyagnak vizsga-/céldátumot
+      adhatsz; a dátummal rendelkezők mennek előre, a legközelebbi dátum először, a többiek utánuk
+      felváltva.
+    - **Finish together (együtt végezni)** – a sávok a hátralévő leckék arányában oszlanak el, így
+      minden tananyag nagyjából ugyanakkor ér véget (egy kisebb tananyag később kezdődik).
+  - **A tananyagok sorrendje** – a **↑ / ↓** gombokkal állítod, ki kezd (felváltásnál a sorrend), az
+    *Earliest target first* szabálynál céldátum-mezővel. Élő előnézet mutatja, mikor végezne az egyes
+    tananyagokkal – pirossal, ha lekési a céldátumot; alul a leckék száma és az utolsó dátum látszik.
+  - **Keep the lessons that are already scheduled; only schedule the new ones** (a már beütemezett
+    leckék maradjanak, csak az újakat ütemezze) – akkor látszik, ha egyes leckéknek már van idősávja,
+    másoknak nincs (például importálás után): az új leckék a beütemezettek utáni szabad sávokba kerülnek,
+    semmi más nem mozdul.
+  - A **Schedule / Reschedule** elmenti a beállításokat, és mostantól újraütemez minden még meg nem
+    tanult leckét (*Keep* esetén csak az újakat). A kézzel elhelyezett leckék a helyükön maradnak, a
+    többit köréjük ütemezi.
+- **Lecke áthelyezése vagy cseréje kézzel:**
+  - **Húzd** a leckét a nap-/hétnézetben új időpontra (30 percre igazodik, szaggatott keret mutatja
+    előre), vagy a hónapnézetben egy másik napra (ugyanabban az időpontban). **Egy másik leckére**
+    ejtve a kettő helyet cserél.
+  - Vagy **kattints** egy leckére: a párbeszédablakban új dátumot és időpontot adhatsz meg (bármikor,
+    a tanulási időn kívül is; egy másik lecke pontos kezdési ideje cserét jelent), vagy kiválaszthatod,
+    **melyik leckével cseréljen** (Swap with).
+  - A fejezet oldalán a „planned …” link ugyanezt az ablakot nyitja meg – akkor is, ha a fejezet még
+    nincs beütemezve („schedule…”).
+  - Az áthelyezett vagy cserélt leckék 📌 **placed by hand** (kézzel elhelyezve) jelet kapnak, és az
+    újraütemezés megtartja őket. A **Let the scheduler place it** gomb leveszi a jelet.
+  - Megtanult és már lejárt idejű lecke nem helyezhető át; olyan áthelyezést, amely átfedne egy másik
+    leckével, az app elutasít.
+
+## 5b. Cikkek
+
+A tananyag **Articles** füle fejezetenként (témánként) **jó minőségű internetes cikkeket és
+videókat** listáz. Bal oldalt választhatod ki a fejezetet (telefonon a legördülő listából); a szám
+mutatja, hány link tartozik hozzá, a „–” azt, hogy még senki nem keresett hozzá. Alapból a következő,
+még meg nem tanult fejezet látszik.
+
+Minden fejezetnek négy része van – **English articles** (angol cikkek), **English videos** (angol
+videók), **Hungarian articles** (magyar cikkek), **Hungarian videos** (magyar videók) –, mindegyikben
+legfeljebb 10 link, a legjobb elöl. Minden linknél látszik a minőségi pontszám (7–10 a 10-ből), az
+oldal vagy csatorna, a dátum vagy a videó hossza (ha ismert), videóknál a YouTube-előnézet, és egy rövid
+összefoglaló arról, miért érdemes elolvasni vagy megnézni (a magyar részeknél magyarul). A linkek új
+lapon nyílnak meg. Ha egy részhez nincs jó találat, az üres marad – sosem töltjük fel gyenge
+linkekkel.
+
+A linkeket Claude Code keresi meg: futtasd a `/find-articles <tananyag> <fejezet>` parancsot (a fül
+mutatja a pontos parancsot). Ez keres a weben, minden jelöltet megnyit és ellenőriz, pontozza
+relevancia, pontosság, mélység és forrás szerint, és csak a legalább 7 pontosakat tartja meg (lásd a
+[15. részt](#15-tartalom-generálása-claude-code-dal)). Bármikor újra futtathatod a lista
+frissítéséhez.
 
 ## 6. A fejezet oldala
 
@@ -159,6 +231,10 @@ pontok, tanulókártyák és kvízkérdések száma, valamint a tervezett dátum
 - **Progress** menü: az állapotot kézzel is beállíthatod: *Not started* (nem kezdted el), *In
   progress* (folyamatban), *Mark as read* (elolvasva), *Mark as learned* (megtanulva). Az állapot
   magától is változik, lásd a [11. részt](#11-haladás-megtanult-fejezetek-xp-szintek-sorozat).
+- **⋯** menü → **Delete chapter** (megerősítés után): töröl egy fejezetet, amelyet nem akarsz
+  tanulni, pl. egy függeléket. Az állapota és a tervezett dátuma elvész; az összefoglalója, a kártyái,
+  a kvíze és az ismétlési előzményei megmaradnak (a kártyái csak kikerülnek a Review-ból), és
+  visszajönnek, ha a *PDF & chapters* fülön a **Rebuild** gombra kattintasz.
 - **‹ ›** gombok: előző / következő fejezet.
 
 **Lépések:** **Read · Summary · Flashcards · Quiz · Notes** (olvasás, összefoglaló, tanulókártyák,
@@ -381,6 +457,9 @@ Minden tanulókártya és kvízkérdés megjegyzi, hogy a pontja melyik változa
   (mentés) vagy **Delete** (törlés).
 - **Fejezetjegyzet** (a fejezet *Notes* lépése): fejezetenként egy szabad Markdown-jegyzet, ugyanilyen
   írás/előnézet szerkesztővel.
+- A **Help** gomb (a Write / Preview mellett) rövid Markdown-súgót nyit: címsorok, félkövér/dőlt,
+  kód a szövegben, listák, jelölőnégyzetes teendőlista, hivatkozás, idézet, kódblokk, táblázat és
+  vízszintes vonal — mindegyik úgy, ahogy begépeled, és ahogy megjelenik.
 
 A jegyzetek Markdown-fájlként a tananyag mellett tárolódnak.
 
@@ -398,12 +477,17 @@ Claude Code, ebben a repóban:
 ```
 /generate-chapter comptia-a-plus 1B            # új fejezet
 /generate-chapter --refresh comptia-a-plus 1A  # kártyák/kvíz frissítése az összefoglaló átírása után
+/find-articles rhca c02                        # jó cikkek és videók az Articles fülre
 ```
 
 Claude Code kiolvassa a fejezet szövegét és ábráit a PDF-ből, megírja a kétnyelvű összefoglalót, a
 tanulókártyákat (pontonként legalább egyet) és a kvízkérdéseket (pontonként legalább egyet), majd
 ellenőrzi őket. Az új tartalom azonnal megjelenik az appban, importálni nem kell. Az üres fejezetek
 megmutatják a pontos parancsot. A `summary.md`-t az appból kézzel is megírhatod.
+
+A `/find-articles` keres a weben (Claude Code beépített webkeresője; nem kell hozzá külön beállítás),
+minden jelöltet megnyit és ellenőriz, 1–10 között pontozza, és csak a jókat (7+) írja a
+`resources.md`-be az [Articles](#5b-cikkek) fül számára.
 
 ## 16. Billentyűparancsok
 
@@ -424,8 +508,8 @@ Adatbázis nincs: minden közönséges fájl, amit elolvashatsz, lementhetsz vag
 | Mappa | Tartalom |
 |---|---|
 | `content/` | Tananyag és jegyzetek (Markdown) |
-| `data/` | Haladás, ismétlési ütemezés, XP, tanulási terv (CSV) |
-| `media/` | A feltöltött PDF-ek |
+| `data/` | Haladás, ismétlési ütemezés, XP, leckék ütemezése és tanulási idő (CSV) |
+| `media/` | A feltöltött PDF-ek (az EPUB-ok PDF-re alakítva) |
 | `backend/.env` | Beállítások és a jelszó hash-e |
 
 Ezt a négy helyet kell átmásolnod, ha menteni akarod az appot, vagy át akarod költöztetni egy másik

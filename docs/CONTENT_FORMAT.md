@@ -11,6 +11,7 @@ content/<material-slug>/<chapter-key>/
 ├── flashcards.md    ≥ 1 flashcard per bullet point
 ├── quiz.md          ≥ 1 quiz question per bullet point (4 options, exactly 1 correct)
 ├── notes.md         free-form chapter notes (written in the app)
+├── resources.md     curated articles and videos (find-articles skill; shown on the Articles tab)
 ├── figures/         images referenced by the three files above
 └── _source/         (gitignored) extracted text + candidate figures for Claude Code
 content/<material-slug>/notes/*.md    material-level notes
@@ -92,6 +93,45 @@ hu: USB-kábelek
 Exactly four options, exactly one marked `[x]`. An option is `English | Magyar`; without ` | ` the
 same text is used for both languages (typical for technical terms). A literal ` | ` inside an option
 is written ` \| `. `why-en`/`why-hu` (explanation) are strongly recommended; `figure` is optional.
+
+## resources.md
+
+Good articles and videos about the chapter, found and rated by the `find-articles` skill and shown on
+the material's **Articles** tab. Read-only in the app.
+
+```markdown
+---
+material: rhca
+chapter: c02
+searched: 2026-11-29
+---
+
+## English articles {#en-articles}
+
+- [Linux file permissions explained](https://www.redhat.com/en/blog/linux-file-permissions-explained)
+  - source: Red Hat Blog
+  - score: 9
+  - published: 2023-01
+  - summary: Explains rwx, chmod symbolic and octal modes and umask with examples.
+
+## English videos {#en-videos}
+
+## Hungarian articles {#hu-articles}
+
+## Hungarian videos {#hu-videos}
+```
+
+| Line | Meaning |
+|---|---|
+| `## Heading {#id}` | One of the four sections: `en-articles`, `en-videos`, `hu-articles`, `hu-videos`. A section may be empty or missing. |
+| `- [Title](https://…)` | One article or video. At most 10 per section. URLs must be http(s) and unique in the file. |
+| `  - source:` | Site, publisher or YouTube channel (required). |
+| `  - score:` | Quality 1–10 (required); only **7–10** is accepted — weaker results are left out. |
+| `  - summary:` | What it covers and why it is good (required); English in English sections, Hungarian in Hungarian sections. |
+| `  - published:` | Optional: `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. |
+| `  - duration:` | Optional, videos: `M:SS` or `H:MM:SS`. |
+
+`python manage.py check_resources <slug> <key>` validates the file and prints `OK`.
 
 ## Validation
 

@@ -12,7 +12,7 @@ import { Providers } from "./providers";
 const inter = Inter({ subsets: ["latin", "latin-ext"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
-  title: { default: "StudyDesk", template: "%s · StudyDesk" },
+  title: { default: "StudyApp", template: "%s · StudyApp" },
   description: "Personal learning support: summaries, flashcards, quizzes and spaced repetition.",
 };
 
