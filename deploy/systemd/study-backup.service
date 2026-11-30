@@ -1,0 +1,8 @@
+[Unit]
+Description=StudyApp backup (content, data, media, backend/.env)
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+ExecStart=/srv/study-app/deploy/backup.sh

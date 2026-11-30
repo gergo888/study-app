@@ -1,0 +1,16 @@
+[Unit]
+Description=StudyApp backend (Django API on gunicorn, reloads on code and .env changes)
+After=network.target
+
+[Service]
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/srv/study-app/backend
+ExecStart=/srv/study-app/backend/.venv/bin/gunicorn config.wsgi \
+    --bind 127.0.0.1:8000 --workers 1 --threads 4 --timeout 300 \
+    --reload --reload-extra-file /srv/study-app/backend/.env
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,15 @@
+[Unit]
+Description=StudyApp frontend (next dev with hot reload)
+After=network.target study-backend.service
+
+[Service]
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/srv/study-app/frontend
+Environment=NEXT_TELEMETRY_DISABLED=1
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next dev -H 127.0.0.1 -p 3000
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
