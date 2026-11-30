@@ -285,6 +285,7 @@ export interface ScheduleMaterial {
   unlearned: number;
   scheduled: number; // unlearned lessons that have a slot
   unscheduled: number;
+  pinned: number; // upcoming lessons placed by hand
 }
 
 /** GET /schedule/settings/: the saved settings; materials are in scheduling order. */
@@ -300,6 +301,8 @@ export interface ScheduleDraft {
   order: string[];
   targets: Record<string, string | null>;
   keep_scheduled: boolean;
+  materials: string[]; // materials to (re)schedule in this run; the others stay as they are
+  include_pinned: boolean; // plan lessons placed by hand again too
 }
 
 export interface PreviewMaterial {

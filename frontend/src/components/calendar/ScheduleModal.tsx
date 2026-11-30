@@ -55,6 +55,8 @@ function fromSettings(s: ScheduleSettings): ScheduleDraft {
     order: s.materials.map((m) => m.slug),
     targets: Object.fromEntries(s.materials.map((m) => [m.slug, m.target])),
     keep_scheduled: false,
+    materials: s.materials.filter((m) => m.unlearned > 0).map((m) => m.slug),
+    include_pinned: false,
   };
 }
 
@@ -125,9 +127,16 @@ export function ScheduleModal({ show, onHide, focus }: { show: boolean; onHide: 
   const focused = focus ? base?.materials.find((m) => m.slug === focus) : undefined;
   const isNew = !!focused && focused.scheduled === 0 && focused.unscheduled > 0;
   const active = base?.materials.filter((m) => m.unlearned > 0) ?? [];
-  const bySlug = new Map(active.map((m) => [m.slug, m]));
+  const chosen = new Set(draft?.materials ?? []);
+  // The order list only shows the materials being rescheduled.
+  const bySlug = new Map(active.filter((m) => chosen.has(m.slug)).map((m) => [m.slug, m]));
   const visible = draft?.order.filter((s) => bySlug.has(s)) ?? [];
-  const canKeep = !!base && base.unscheduled > 0 && base.materials.some((m) => m.scheduled > 0);
+  const picked = active.filter((m) => chosen.has(m.slug));
+  const pinned = picked.reduce((n, m) => n + m.pinned, 0);
+  const unscheduled = picked.reduce((n, m) => n + m.unscheduled, 0);
+  const canKeep = unscheduled > 0 && picked.some((m) => m.scheduled > 0);
+  const pick = (slug: string, on: boolean) =>
+    draft && update({ materials: on ? [...draft.materials.filter((s) => s !== slug), slug] : draft.materials.filter((s) => s !== slug) });
 
   const move = (slug: string, dir: -1 | 1) => {
     if (!draft) return;
@@ -154,9 +163,8 @@ export function ScheduleModal({ show, onHide, focus }: { show: boolean; onHide: 
           <>
             <p className="small text-secondary">
               {isNew
-                ? `${focused.unscheduled} new lesson${focused.unscheduled === 1 ? "" : "s"} to put into your study hours, one per ${base.lesson_minutes} minutes. `
-                : `Every unlearned lesson is planned again from now on, one per ${base.lesson_minutes} minutes. `}
-              Lessons you placed by hand stay where they are.
+                ? `${focused.unscheduled} new lesson${focused.unscheduled === 1 ? "" : "s"} to put into your study hours, one per ${base.lesson_minutes} minutes.`
+                : `The lessons you choose below are planned again from now on, one per ${base.lesson_minutes} minutes.`}
             </p>
 
             <section className="sched-section">
@@ -176,6 +184,69 @@ export function ScheduleModal({ show, onHide, focus }: { show: boolean; onHide: 
                 </div>
               )}
             </section>
+
+            {active.length > 0 && (
+              <section className="sched-section">
+                <h3 className="sched-h">What should be rescheduled?</h3>
+                <div className="sched-picks">
+                  {active.map((m) => (
+                    <label key={m.slug} className={`sched-pick cal-c${m.color % PALETTE} ${chosen.has(m.slug) ? "on" : ""}`}>
+                      <input type="checkbox" className="form-check-input" checked={chosen.has(m.slug)} onChange={(e) => pick(m.slug, e.target.checked)} />
+                      <i className="cal-dot" />
+                      <span className="min-w-0">
+                        <span className="d-block fw-semibold text-truncate" title={m.title}>
+                          {m.title}
+                        </span>
+                        <span className="d-block small text-secondary">
+                          {m.unlearned} lesson{m.unlearned === 1 ? "" : "s"}
+                          {m.unscheduled > 0 && ` · ${m.unscheduled} not scheduled yet`}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                  <label className={`sched-pick ${draft.include_pinned && !draft.keep_scheduled ? "on" : ""} ${!pinned || draft.keep_scheduled ? "off" : ""}`}>
+                    <input
+                      type="checkbox"
+                      className="form-check-input"
+                      checked={draft.include_pinned && !draft.keep_scheduled}
+                      disabled={!pinned || draft.keep_scheduled}
+                      onChange={(e) => update({ include_pinned: e.target.checked })}
+                    />
+                    <i className="bi bi-pin-angle-fill text-secondary" />
+                    <span className="min-w-0">
+                      <span className="d-block fw-semibold">Lessons placed by hand</span>
+                      <span className="d-block small text-secondary">
+                        {pinned
+                          ? `${pinned} lesson${pinned === 1 ? "" : "s"} you moved or swapped; ticked: planned again (the 📌 goes)`
+                          : "None in the chosen materials"}
+                      </span>
+                    </span>
+                  </label>
+                </div>
+                {active.some((m) => !chosen.has(m.slug)) && (
+                  <div className="small text-secondary mt-2">Materials that are not ticked keep their lessons exactly where they are.</div>
+                )}
+                {canKeep && (
+                  <div className="form-check mt-2">
+                    <input
+                      id="keep-scheduled"
+                      className="form-check-input"
+                      type="checkbox"
+                      checked={draft.keep_scheduled}
+                      onChange={(e) => update({ keep_scheduled: e.target.checked })}
+                    />
+                    <label className="form-check-label" htmlFor="keep-scheduled">
+                      Keep the lessons that are already scheduled; only schedule the {unscheduled} new one{unscheduled === 1 ? "" : "s"}
+                    </label>
+                    {draft.keep_scheduled && (
+                      <div className="small text-secondary mt-1">
+                        The new lessons go into the free slots, after the scheduled ones; the sharing rule only decides their order.
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
 
             <section className="sched-section">
               <h3 className="sched-h">How should the materials share the hours?</h3>
@@ -251,27 +322,6 @@ export function ScheduleModal({ show, onHide, focus }: { show: boolean; onHide: 
               </section>
             )}
 
-            {canKeep && (
-              <section className="sched-section">
-                <div className="form-check">
-                  <input
-                    id="keep-scheduled"
-                    className="form-check-input"
-                    type="checkbox"
-                    checked={draft.keep_scheduled}
-                    onChange={(e) => update({ keep_scheduled: e.target.checked })}
-                  />
-                  <label className="form-check-label" htmlFor="keep-scheduled">
-                    Keep the lessons that are already scheduled; only schedule the {base.unscheduled} new one{base.unscheduled === 1 ? "" : "s"}
-                  </label>
-                </div>
-                {draft.keep_scheduled && (
-                  <div className="small text-secondary mt-1 ms-4">
-                    The new lessons go into the free slots, after the scheduled ones; the sharing rule only decides their order.
-                  </div>
-                )}
-              </section>
-            )}
           </>
         )}
       </Modal.Body>

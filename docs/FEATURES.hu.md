@@ -108,6 +108,11 @@ a PDF fülre visz.
 Minden tananyagnak négy füle van: **Study plan** (tanulási terv), **PDF & chapters** (PDF és
 fejezetek), **Articles** (cikkek és videók), **Notes** (jegyzetek). A **Continue with …** gomb a következő, még meg nem tanult fejezethez ugrik.
 
+**Átnevezés:** a tananyag címe melletti ✏️ gombbal módosíthatod a **címét** és a **leírását**. Az új cím
+mindenhol megjelenik (oldalsáv, listák, naptár, fejezetoldalak); a tananyag webcíme
+(`/materials/<slug>`) és a tartalommappája nem változik, így a linkek, a haladás és az ismétlések
+megmaradnak.
+
 ### PDF & chapters fül
 
 - **Import / Replace PDF or EPUB:** PDF vagy EPUB könyv feltöltése vagy cseréje (folyamatjelző mutatja a
@@ -167,6 +172,18 @@ A **Calendar** (oldalsáv) az **összes tananyag** beütemezett leckéit mutatja
   - **Study hours (tanulási idő)** – egy összefoglaló sor; a **Change** gombbal naponként állítható:
     be/ki és -tól/-ig időpont (alapból **minden nap 17:00–20:00**, azaz napi 3 lecke), a naponta és
     hetente beférő leckék számával.
+  - **What should be rescheduled? (mit ütemezzen újra?)** – jelölőnégyzetek erre az egy futásra (nem
+    mentődnek):
+    - **minden tananyag**, amelyben van még meg nem tanult lecke (alapból mind be van jelölve). A be nem
+      jelölt tananyag leckéi pontosan a helyükön maradnak, a be nem ütemezettjei pedig beütemezetlenek
+      maradnak.
+    - **Lessons placed by hand (kézzel elhelyezett leckék)** – a kijelölt tananyagokban lévő számukkal;
+      alapból nincs bejelölve, így a 📌-os leckék a helyükön maradnak; bejelölve a többivel együtt
+      újraütemeződnek, és elveszítik a 📌 jelet.
+    - **Keep the lessons that are already scheduled; only schedule the new ones** (a már beütemezett
+      leckék maradjanak, csak az újakat ütemezze) – akkor látszik, ha egyes leckéknek már van idősávja,
+      másoknak nincs (például importálás után): az új leckék a beütemezettek utáni szabad sávokba
+      kerülnek, semmi más nem mozdul.
   - **Hogyan osztozzanak a tananyagok az idősávokon?**
     - **Alternate (felváltva)** – sávonként váltják egymást, így minden tananyag párhuzamosan halad
       (alapértelmezett).
@@ -176,16 +193,12 @@ A **Calendar** (oldalsáv) az **összes tananyag** beütemezett leckéit mutatja
       felváltva.
     - **Finish together (együtt végezni)** – a sávok a hátralévő leckék arányában oszlanak el, így
       minden tananyag nagyjából ugyanakkor ér véget (egy kisebb tananyag később kezdődik).
-  - **A tananyagok sorrendje** – a **↑ / ↓** gombokkal állítod, ki kezd (felváltásnál a sorrend), az
+  - **A kijelölt tananyagok sorrendje** – a **↑ / ↓** gombokkal állítod, ki kezd (felváltásnál a sorrend), az
     *Earliest target first* szabálynál céldátum-mezővel. Élő előnézet mutatja, mikor végezne az egyes
     tananyagokkal – pirossal, ha lekési a céldátumot; alul a leckék száma és az utolsó dátum látszik.
-  - **Keep the lessons that are already scheduled; only schedule the new ones** (a már beütemezett
-    leckék maradjanak, csak az újakat ütemezze) – akkor látszik, ha egyes leckéknek már van idősávja,
-    másoknak nincs (például importálás után): az új leckék a beütemezettek utáni szabad sávokba kerülnek,
-    semmi más nem mozdul.
-  - A **Schedule / Reschedule** elmenti a beállításokat, és mostantól újraütemez minden még meg nem
-    tanult leckét (*Keep* esetén csak az újakat). A kézzel elhelyezett leckék a helyükön maradnak, a
-    többit köréjük ütemezi.
+  - A **Schedule / Reschedule** elmenti a beállításokat, és mostantól újraütemezi a kiválasztott, még meg
+    nem tanult leckéket (*Keep* esetén csak az újakat); ami kimarad, a helyén marad, és az új leckéket
+    köré ütemezi.
 - **Lecke áthelyezése vagy cseréje kézzel:**
   - **Húzd** a leckét a nap-/hétnézetben új időpontra (30 percre igazodik, szaggatott keret mutatja
     előre), vagy a hónapnézetben egy másik napra (ugyanabban az időpontban). **Egy másik leckére**
@@ -195,8 +208,9 @@ A **Calendar** (oldalsáv) az **összes tananyag** beütemezett leckéit mutatja
     **melyik leckével cseréljen** (Swap with).
   - A fejezet oldalán a „planned …” link ugyanezt az ablakot nyitja meg – akkor is, ha a fejezet még
     nincs beütemezve („schedule…”).
-  - Az áthelyezett vagy cserélt leckék 📌 **placed by hand** (kézzel elhelyezve) jelet kapnak, és az
-    újraütemezés megtartja őket. A **Let the scheduler place it** gomb leveszi a jelet.
+  - Az áthelyezett vagy cserélt leckék 📌 **placed by hand** (kézzel elhelyezve) jelet kapnak, és
+    újraütemezéskor a helyükön maradnak, hacsak be nem jelölöd az ütemezés ablakban a **Lessons placed by
+    hand** négyzetet. A lecke ablakában a **Let the scheduler place it** gomb egy lecke jelét veszi le.
   - Megtanult és már lejárt idejű lecke nem helyezhető át; olyan áthelyezést, amely átfedne egy másik
     leckével, az app elutasít.
 

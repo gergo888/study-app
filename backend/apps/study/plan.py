@@ -11,7 +11,9 @@
   they had if it is already in the past (history in the calendar). With ``keep_scheduled`` it only
   adds the lessons that have no slot yet and leaves the others where they are.
 * Lessons can be placed by hand (``move``) or exchanged (``swap``); such lessons are ``pinned`` and
-  Regenerate plans the others around them until their time has passed.
+  Regenerate plans the others around them until their time has passed (or until a run with
+  ``include_pinned`` plans them again too). A run can also be limited to some materials
+  (``materials``); the others stay exactly as they are.
 * ``preview`` runs the scheduler on unsaved settings (the Schedule dialog) without writing anything.
 """
 
@@ -164,6 +166,10 @@ class Draft:
     order: list[str]  # every material's slug, in scheduling order
     targets: dict[str, date | None] = field(default_factory=dict)
     keep_scheduled: bool = False
+    # Per run (not saved): which materials to (re)schedule (None = all) and whether lessons placed
+    # by hand are planned again too.
+    materials: list[str] | None = None
+    include_pinned: bool = False
 
 
 def current_draft(keep_scheduled: bool = False) -> Draft:
@@ -178,7 +184,11 @@ def current_draft(keep_scheduled: bool = False) -> Draft:
 
 
 def parse_draft(data) -> Draft:
-    """The saved settings with the changes in ``data`` ({hours, sharing, order, targets, keep_scheduled})."""
+    """The saved settings with the changes in ``data``.
+
+    Keys: ``hours``, ``sharing``, ``order``, ``targets`` (saved by ``save_settings``) and, per run,
+    ``keep_scheduled``, ``materials`` (slugs to reschedule) and ``include_pinned``.
+    """
     if not isinstance(data, dict):
         raise ValueError("Expected a JSON object.")
     draft = current_draft()
@@ -209,7 +219,16 @@ def parse_draft(data) -> Draft:
                 draft.targets[slug] = date.fromisoformat(str(value)) if value else None
             except ValueError:
                 raise ValueError("Target dates must be YYYY-MM-DD.") from None
+    if data.get("materials") is not None:
+        chosen = data["materials"]
+        if not isinstance(chosen, list) or not all(isinstance(s, str) for s in chosen):
+            raise ValueError("materials must be a list of material slugs.")
+        unknown = [s for s in chosen if s not in slugs]
+        if unknown:
+            raise ValueError(f"Unknown study material: {unknown[0]}")
+        draft.materials = chosen
     draft.keep_scheduled = bool(data.get("keep_scheduled", False))
+    draft.include_pinned = bool(data.get("include_pinned", False))
     return draft
 
 
@@ -267,11 +286,13 @@ def _write(rows: list[tables.PlanRow]) -> None:
 def _plan(at: datetime, draft: Draft) -> tuple[list[tables.PlanRow], list[tables.PlanRow]]:
     """Work out the schedule for ``draft`` without writing it: ``(kept rows, new rows)``.
 
-    Kept as they are: learned chapters' past sessions (history), sessions placed by hand
-    (``pinned``) that have not ended yet and, with ``keep_scheduled``, every session of an unlearned
-    chapter. New sessions are planned around the kept ones.
+    Kept as they are: learned chapters' past sessions (history); every session of a material that
+    is not in ``draft.materials``; sessions placed by hand (``pinned``) that have not ended yet,
+    unless ``include_pinned``; and, with ``keep_scheduled``, every session of an unlearned chapter.
+    New sessions are planned around the kept ones.
     """
     existing = {(r.material, r.chapter): r for r in tables.plan.all()}
+    chosen = None if draft.materials is None else set(draft.materials)
     kept: list[tables.PlanRow] = []
     queues: list[tuple[str, list[tuple[str, tables.ChapterRow]]]] = []
     for m in material_order(draft.order):
@@ -281,7 +302,12 @@ def _plan(at: datetime, draft: Draft) -> tuple[list[tables.PlanRow], list[tables
             if c.status == "learned":
                 if row and _session_start(row) < at:
                     kept.append(row)  # history: a learned chapter keeps its past slot
-            elif row and (draft.keep_scheduled or (row.pinned and _session_end(row) > at)):
+            elif chosen is not None and m.slug not in chosen:
+                if row:
+                    kept.append(row)  # material left out of this run: stays exactly as it is
+            elif row and (
+                draft.keep_scheduled or (row.pinned and not draft.include_pinned and _session_end(row) > at)
+            ):
                 kept.append(row)  # already scheduled and asked to keep it, or placed by hand and still ahead
             else:
                 todo.append((m.slug, c))
@@ -310,14 +336,23 @@ def _plan(at: datetime, draft: Draft) -> tuple[list[tables.PlanRow], list[tables
     return kept, new_rows
 
 
-def regenerate(at: datetime | None = None, keep_scheduled: bool = False) -> dict:
-    """Schedule the unlearned chapters of every material from ``at`` (default: now) with the saved settings.
+def regenerate(
+    at: datetime | None = None,
+    keep_scheduled: bool = False,
+    materials: list[str] | None = None,
+    include_pinned: bool = False,
+) -> dict:
+    """Schedule the unlearned chapters from ``at`` (default: now) with the saved settings.
 
     ``keep_scheduled``: leave lessons that already have a slot where they are; only schedule the rest.
+    ``materials``: only (re)schedule these materials (default: all); the others stay as they are.
+    ``include_pinned``: plan lessons placed by hand again too (they lose their pin).
     """
     at = timezone.localtime(at) if at else now()
     with data_lock():
-        kept, new_rows = _plan(at, current_draft(keep_scheduled=keep_scheduled))
+        draft = current_draft(keep_scheduled=keep_scheduled)
+        draft.materials, draft.include_pinned = materials, include_pinned
+        kept, new_rows = _plan(at, draft)
         _write(kept + new_rows)
     return {
         "scheduled": len(new_rows),
@@ -370,17 +405,20 @@ def save_settings(data, at: datetime | None = None) -> dict:
                 dataclasses.replace(m, plan_target=draft.targets[m.slug]) if m.slug in draft.targets else m for m in rows
             ]
         )
-        return regenerate(at=at, keep_scheduled=draft.keep_scheduled)
+        return regenerate(
+            at=at, keep_scheduled=draft.keep_scheduled, materials=draft.materials, include_pinned=draft.include_pinned
+        )
 
 
 def settings_summary() -> dict:
     """The saved sharing rule and the materials in scheduling order, for the Schedule dialog."""
-    planned = {(r.material, r.chapter) for r in tables.plan.all()}
+    rows = {(r.material, r.chapter): r for r in tables.plan.all()}
+    t = now()
     colors = _colors()
     materials = []
     for m in material_order():
         unlearned = [c for c in material_services.material_chapters(m.slug) if c.status != "learned"]
-        scheduled = sum(1 for c in unlearned if (m.slug, c.key) in planned)
+        mine = [rows[(m.slug, c.key)] for c in unlearned if (m.slug, c.key) in rows]
         materials.append(
             {
                 "slug": m.slug,
@@ -388,8 +426,9 @@ def settings_summary() -> dict:
                 "color": colors[m.slug],
                 "target": m.plan_target.isoformat() if m.plan_target else None,
                 "unlearned": len(unlearned),
-                "scheduled": scheduled,
-                "unscheduled": len(unlearned) - scheduled,
+                "scheduled": len(mine),
+                "unscheduled": len(unlearned) - len(mine),
+                "pinned": sum(1 for r in mine if r.pinned and _session_end(r) > t),  # placed by hand, still ahead
             }
         )
     return {"sharing": get_sharing(), "materials": materials}

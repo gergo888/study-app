@@ -303,7 +303,7 @@ def test_schedule_settings_api(client_logged_in, two_materials, monkeypatch):
     body = c.get("/api/schedule/settings/").json()
     assert body["sharing"] == "alternate" and body["unscheduled"] == 5 and len(body["hours"]) == 7
     assert body["materials"][0] == {
-        "slug": "a", "title": "A", "color": 0, "target": None, "unlearned": 3, "scheduled": 0, "unscheduled": 3,
+        "slug": "a", "title": "A", "color": 0, "target": None, "unlearned": 3, "scheduled": 0, "unscheduled": 3, "pinned": 0,
     }
 
     r = post(c, "/api/schedule/preview/", {"sharing": "proportional"})
@@ -331,3 +331,46 @@ def test_schedule_settings_api(client_logged_in, two_materials, monkeypatch):
     r = post(c, "/api/schedule/regenerate/", {"keep_scheduled": True})
     assert r.status_code == 200 and r.json()["scheduled"] == 1
     assert {k: v for k, v in placed().items() if k[0] != "c"} == before
+
+
+def test_lessons_placed_by_hand_can_be_rescheduled_too(scheduled):
+    now = at(MONDAY, "08:00")
+    plan.move("a", "c3", MONDAY, "14:30", at=now)  # pinned, outside the study hours
+    plan.regenerate(at=now)
+    assert placed()[("a", "c3")] == ("Mon 14:30", True)  # kept by default
+    plan.regenerate(at=now, include_pinned=True)
+    assert placed()[("a", "c3")] == ("Tue 18:00", False)  # planned again, pin removed
+    assert [(t, m, c) for t, m, c in schedule()] == [
+        ("Mon 17:00", "a", "c1"),
+        ("Mon 18:00", "b", "c1"),
+        ("Mon 19:00", "a", "c2"),
+        ("Tue 17:00", "b", "c2"),
+        ("Tue 18:00", "a", "c3"),
+    ]
+
+
+def test_reschedule_only_the_chosen_materials(scheduled):
+    now = at(MONDAY, "08:00")
+    add_material("c", 2, at(MONDAY, "00:00") - timedelta(days=1))
+    before = placed()
+    plan.regenerate(at=now, materials=["a", "b"])  # c is left out: it stays unscheduled
+    assert placed() == before and plan.unscheduled_count() == 2
+    plan.regenerate(at=now, materials=["c"])  # a and b stay exactly where they are; c fills free slots
+    after = placed()
+    assert {k: v for k, v in after.items() if k[0] != "c"} == before
+    assert after[("c", "c1")] == ("Tue 19:00", False) and after[("c", "c2")] == ("Wed 17:00", False)
+
+
+def test_schedule_settings_api_materials_and_pinned(client_logged_in, scheduled, monkeypatch):
+    monkeypatch.setattr(plan, "now", lambda: at(MONDAY, "08:00"))
+    c = client_logged_in
+    plan.move("a", "c3", MONDAY, "14:30", at=at(MONDAY, "08:00"))
+    body = c.get("/api/schedule/settings/").json()
+    assert {m["slug"]: m["pinned"] for m in body["materials"]} == {"a": 1, "b": 0}
+    assert "Unknown study material" in post(c, "/api/schedule/preview/", {"materials": ["zzz"]}).json()["detail"]
+
+    r = post(c, "/api/schedule/settings/", {"materials": ["b"], "include_pinned": True}, method="put")
+    assert r.status_code == 200, r.content
+    assert placed()[("a", "c3")] == ("Mon 14:30", True)  # a was not chosen
+    r = post(c, "/api/schedule/settings/", {"materials": ["a", "b"], "include_pinned": True}, method="put")
+    assert r.status_code == 200 and placed()[("a", "c3")][1] is False

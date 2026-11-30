@@ -102,6 +102,10 @@ straight to the PDF tab.
 Each material has four tabs: **Study plan**, **PDF & chapters**, **Articles**, **Notes**. The **Continue with …**
 button jumps to the next chapter you haven't learned yet.
 
+**Rename:** the ✏️ button next to the material's title changes its **title** and **description**. The new
+title shows everywhere (sidebar, lists, calendar, chapter pages); the material's address
+(`/materials/<slug>`) and content folder stay the same, so links, progress and reviews are unaffected.
+
 ### PDF & chapters tab
 
 - **Import / Replace PDF or EPUB:** upload a PDF or an EPUB book (a progress bar shows the upload, then
@@ -155,6 +159,14 @@ and time (red if it has passed and the chapter isn't learned yet). Click a row t
   warning shown when lessons aren't scheduled). It has:
   - **Study hours** — a summary line; **Change** opens the per-weekday on/off and from–to times
     (default **every day 17:00–20:00**, i.e. 3 lessons a day) with lessons per day and per week.
+  - **What should be rescheduled?** — tick boxes for this run (not saved):
+    - **each material** with unlearned lessons (all ticked by default). A material that isn't ticked
+      keeps its lessons exactly where they are, and its unscheduled lessons stay unscheduled.
+    - **Lessons placed by hand** (with how many there are in the ticked materials) — off by default, so
+      your 📌 lessons stay put; ticked, they are planned again like the others and lose the 📌.
+    - **Keep the lessons that are already scheduled; only schedule the new ones** — shown when some
+      lessons have a slot and others don't (e.g. after importing a material): the new lessons go into the
+      free slots after the scheduled ones and nothing else moves.
   - **How should the materials share the hours?**
     - **Alternate** — take turns slot by slot, so all materials move forward in parallel (default).
     - **One after another** — finish one material, then start the next.
@@ -162,15 +174,12 @@ and time (red if it has passed and the chapter isn't learned yet). Click a row t
       the nearest date first, and the others take turns after them.
     - **Finish together** — slots are shared in proportion to the remaining lessons, so every material
       ends at about the same date (a small material starts later).
-  - **The materials** in their order — **↑ / ↓** set the turn order (who goes first), with a target date
+  - **The ticked materials** in their order — **↑ / ↓** set the turn order (who goes first), with a target date
     field for *Earliest target first*. A live preview shows when each material would be finished, in
     red when that misses its target date; the footer shows the number of lessons and the last date.
-  - **Keep the lessons that are already scheduled; only schedule the new ones** — shown when some
-    lessons have a slot and others don't (e.g. after importing a material): the new lessons go into the
-    free slots after the scheduled ones and nothing else moves.
-  - **Schedule / Reschedule** saves the choices and plans every lesson you haven't learned yet from now
-    on (or only the new ones with *Keep*). Lessons you placed by hand stay where they are; the others
-    are planned around them.
+  - **Schedule / Reschedule** saves the choices and plans the chosen lessons you haven't learned yet from
+    now on (or only the new ones with *Keep*); everything left out stays where it is and the new lessons
+    are planned around it.
 - **Move or swap a lesson by hand:**
   - **Drag** a lesson in the day/week view to a new time (snaps to 30 minutes, a dashed box previews
     it), or in the month view to another day (same time). Drop it **onto another lesson** to swap the two.
@@ -178,8 +187,9 @@ and time (red if it has passed and the chapter isn't learned yet). Click a row t
     study hours; another lesson's exact start time swaps them) or choose a lesson to **swap with**.
   - The chapter page's "planned …" link opens the same dialog — also for a chapter that isn't scheduled
     yet ("schedule…").
-  - Moved or swapped lessons get a 📌 **placed by hand** mark and are kept by Regenerate.
-    **Let the scheduler place it** in the dialog removes the mark.
+  - Moved or swapped lessons get a 📌 **placed by hand** mark and stay where they are when you reschedule,
+    unless you tick **Lessons placed by hand** in the Schedule dialog. **Let the scheduler place it** in
+    the lesson dialog removes the mark of one lesson.
   - Learned lessons and lessons whose time is over can't be moved; a move that would overlap another
     lesson is refused.
 

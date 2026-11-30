@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
 
 import { ErrorAlert, Loader } from "@/components/common/ui";
 import { MaterialNotes } from "@/components/notes/MaterialNotes";
 import { ArticlesTab } from "@/components/resources/ArticlesTab";
 import { PdfTab } from "@/components/plan/PdfTab";
+import { RenameMaterialModal } from "@/components/plan/RenameMaterialModal";
 import { StudyPlan } from "@/components/plan/StudyPlan";
 import { useMaterial } from "@/lib/queries";
 
@@ -23,6 +25,7 @@ export default function MaterialPage() {
   const router = useRouter();
   const tab = (params.get("tab") as (typeof TABS)[number]["id"]) || "plan";
   const { data, error, isLoading } = useMaterial(slug);
+  const [renaming, setRenaming] = useState(false);
 
   if (isLoading) return <Loader />;
   if (error || !data) return <ErrorAlert error={error} />;
@@ -37,7 +40,18 @@ export default function MaterialPage() {
       </nav>
       <div className="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
         <div className="min-w-0">
-          <h1 className="page-title">{data.title}</h1>
+          <div className="d-flex align-items-center gap-2">
+            <h1 className="page-title text-break">{data.title}</h1>
+            <button
+              type="button"
+              className="btn btn-sm btn-light flex-shrink-0"
+              onClick={() => setRenaming(true)}
+              title="Rename"
+              aria-label="Rename study material"
+            >
+              <i className="bi bi-pencil" />
+            </button>
+          </div>
           {data.description && <p className="text-secondary mb-0">{data.description}</p>}
         </div>
         {next && (
@@ -61,6 +75,7 @@ export default function MaterialPage() {
       {tab === "pdf" && <PdfTab material={data} />}
       {tab === "articles" && <ArticlesTab material={data} />}
       {tab === "notes" && <MaterialNotes slug={slug} />}
+      <RenameMaterialModal material={data} show={renaming} onHide={() => setRenaming(false)} />
     </>
   );
 }

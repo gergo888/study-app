@@ -101,3 +101,16 @@ def test_chapter_planned_for_today_is_not_behind(client_logged_in, chapter):
     plan.regenerate(at=morning)  # first slot: today 17:00
     body = client_logged_in.get("/api/materials/demo/plan/").json()
     assert body["scheduled_by_today"] == 1 and body["behind"] == 0 and body["on_track"] is True
+
+
+def test_rename_material(client_logged_in, chapter):
+    c = client_logged_in
+    r = post(c, "/api/materials/demo/", {"title": "  Networking Basics  ", "description": "N10-009"}, method="patch")
+    assert r.status_code == 200, r.content
+    body = r.json()
+    assert (body["slug"], body["title"], body["description"]) == ("demo", "Networking Basics", "N10-009")
+    assert c.get("/api/chapters/demo/1A/").json()["material_title"] == "Networking Basics"
+    assert post(c, "/api/materials/demo/", {"description": ""}, method="patch").json()["title"] == "Networking Basics"
+    assert post(c, "/api/materials/demo/", {"title": "   "}, method="patch").status_code == 400
+    assert post(c, "/api/materials/demo/", {"title": "x" * 201}, method="patch").status_code == 400
+    assert tables.materials.first(slug="demo").title == "Networking Basics"

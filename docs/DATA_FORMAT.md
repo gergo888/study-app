@@ -61,7 +61,7 @@ Replaces the old `plan.csv`, which is no longer read.
 | `scheduled_date` | Local date of the session. |
 | `start_time` | Local start time, `HH:MM`. |
 | `minutes` | Length (60: one lesson = one hour). |
-| `pinned` | `1` if the lesson was moved or swapped by hand: Regenerate keeps it there until its time has passed. |
+| `pinned` | `1` if the lesson was moved or swapped by hand: rescheduling keeps it there until its time has passed, unless "Lessons placed by hand" is ticked in the Schedule dialog (then it is planned again and the flag is cleared). |
 
 ## study_hours.csv
 
