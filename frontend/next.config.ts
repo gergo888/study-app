@@ -9,6 +9,9 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // Django URLs end with "/": never let Next add/strip trailing slashes.
   skipTrailingSlashRedirect: true,
+  // The VPS serves `next dev` behind nginx on its public hostname (deploy/README.md);
+  // dev assets and the hot-reload socket are blocked for hostnames not listed here.
+  allowedDevOrigins: ["vps-3fcea149.vps.ovh.net"],
   experimental: {
     // Every page is private and rendered in the browser (use(browser()) in
     // providers.tsx), so automatic instant-navigation validation of all pages

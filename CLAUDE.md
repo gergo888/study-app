@@ -14,6 +14,15 @@ Never rename existing `{#ids}`: progress and spaced-repetition history are attac
 Articles and videos for a chapter (the material's Articles tab) come from the `find-articles` skill
 (`/find-articles <slug> <key>`), which writes `resources.md`; finish with `check_resources <slug> <key>` → `OK`.
 
+## Server (this checkout is the live app)
+
+On the VPS, `/srv/study-app` is both the development checkout and the running app with the real data
+(`deploy/README.md`). `study-backend` (gunicorn `--reload`) and `study-frontend` (`next dev`) run under systemd
+and pick up saved changes by themselves.
+- Don't start `runserver` or `npm run dev`; ports 8000/3000 are taken. Logs: `journalctl -u study-backend -n 100`.
+- Run `deploy/backup.sh` before changing code that writes CSV or content.
+- `npm run build` is safe alongside the dev server (`.next/` vs `.next/dev/`).
+
 ## Rules
 
 - Never edit `data/*.csv` by hand; they are maintained by the app and `reindex_content`.

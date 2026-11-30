@@ -11,7 +11,8 @@ database.
 
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for what every folder and file does.
 For a tour of everything the app can do, see [docs/FEATURES.md](docs/FEATURES.md)
-(magyarul: [docs/FEATURES.hu.md](docs/FEATURES.hu.md)).
+(magyarul: [docs/FEATURES.hu.md](docs/FEATURES.hu.md)). The app runs and is developed on a VPS in one environment —
+[docs/ENVIRONMENTS.md](docs/ENVIRONMENTS.md) compares that with local development and separate dev/prod setups.
 
 ## Run it locally
 
@@ -79,4 +80,5 @@ cd frontend && npm run lint && npm run build
 ## Backups
 
 Everything personal is in `content/`, `data/`, `media/` and `backend/.env`. Copy those folders to back up
-or move the app (e.g. to a VPS — see the deployment outline in docs/ARCHITECTURE.md).
+or move the app. The app runs on a VPS — see [deploy/README.md](deploy/README.md); `deploy/backup.sh` makes
+these archives there every night.

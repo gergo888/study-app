@@ -19,6 +19,8 @@ def isolated_storage(settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path / "media"
     settings.OWNER_PASSWORD_HASH = _HASH
     settings.ALLOWED_HOSTS = ["testserver"]
+    # The server's .env hands file bodies to nginx (X-Accel); tests read them from Django.
+    settings.USE_X_ACCEL_REDIRECT = False
     settings.REST_FRAMEWORK = {**settings.REST_FRAMEWORK, "DEFAULT_THROTTLE_RATES": {"login": "1000/min"}}
     return tmp_path
 

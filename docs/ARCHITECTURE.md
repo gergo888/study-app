@@ -325,31 +325,24 @@ login require the session; all writes require the CSRF token.
 
 (`…` = `/api/chapters/<slug>/<key>`)
 
-## Deploying to a VPS (outline)
+## Running on the VPS
+
+The app lives on one VPS, which is also the development environment: the checkout at `/srv/study-app`
+is edited over VS Code Remote-SSH (with Claude Code) and served live by `gunicorn --reload` and `next dev`
+behind nginx/TLS, using the real data. Everything needed to set it up or rebuild it is in `deploy/`
+(nginx site, systemd units, nightly backup) — see [deploy/README.md](../deploy/README.md).
 
 ```
               ┌──────────────── nginx (TLS, :443) ────────────────┐
-  browser ──▶ │  /api/*            → gunicorn :8000 (Django)       │
+  browser ──▶ │  /api/*            → gunicorn --reload :8000       │
               │  /protected/media/   internal → MEDIA_ROOT         │
               │  /protected/content/ internal → CONTENT_ROOT       │
-              │  everything else   → next start :3000 (Next.js)    │
+              │  everything else   → next dev :3000 (hot reload)   │
               └────────────────────────────────────────────────────┘
 ```
 
-1. Copy the repository; create `backend/.venv`, `pip install -r requirements.txt`; `npm ci && npm run build`
-   in `frontend/`.
-2. `backend/.env`: `DEBUG=false`, a long `SECRET_KEY`, `ALLOWED_HOSTS=<your domain>`,
-   `CSRF_TRUSTED_ORIGINS=https://<your domain>`, `USE_X_ACCEL_REDIRECT=true`, and absolute
-   `CONTENT_ROOT` / `DATA_ROOT` / `MEDIA_ROOT` (e.g. under `/srv/study-app/`). Run `manage.py set_password`.
-3. systemd services:
-   `gunicorn config.wsgi --bind 127.0.0.1:8000 --workers 1 --threads 4` (in `backend/`) and
-   `npm start -- --port 3000` (in `frontend/`). One worker with threads is plenty for one user; the CSV
-   lock also makes several workers safe.
-4. nginx: `client_max_body_size 500M;` for PDF uploads, `location /api/` → `127.0.0.1:8000`,
-   `location /protected/media/ { internal; alias /srv/study-app/media/; }` (same for content),
-   `location /` → `127.0.0.1:3000`.
-5. Backups: `content/`, `data/`, `media/` and `backend/.env` contain everything. `content/` can also be
-   synced with git between your laptop (where Claude Code generates) and the server.
+Backups: `content/`, `data/`, `media/` and `backend/.env` contain everything; `deploy/backup.sh` archives them
+under the data lock (nightly via `study-backup.timer`).
 
 ## Design decisions
 
